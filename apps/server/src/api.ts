@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { LAPSE_UNDO_MIN, type MeDTO } from '@chekmayman/core';
+import { LAPSE_UNDO_MIN, longStagesFrom, type MeDTO } from '@chekmayman/core';
 import { HabitUpdate, LapseInput, OnboardingInput, ProfilePatch } from '@chekmayman/core/schemas';
 import type { z } from 'zod';
 import type { Db } from './db';
@@ -18,17 +18,22 @@ const loadMe = async (db: Db, uid: number): Promise<MeDTO> => {
   const [u, h, l] = await Promise.all([
     db.query('select lang, created_at from users where id = $1', [uid]),
     db.query("select * from habits where user_id = $1 and kind = 'cigarettes'", [uid]),
-    db.query(
-      `select count(*)::int as count, coalesce(sum(${STREAK_MS}), 0)::float8 as past, coalesce(max(${STREAK_MS}), 0)::float8 as best,
-         max(at) as last from lapses where user_id = $1`,
-      [uid],
-    ),
+    db.query(`select kind, at, streak_from, ${STREAK_MS}::float8 as ms from lapses where user_id = $1 order by at`, [uid]),
   ]);
-  const s = l.rows[0];
+  const rows = l.rows as { kind: 'slip' | 'relapse'; at: string; streak_from: string; ms: number }[];
+  const last = rows.at(-1);
+  // Длинные этапы (от месяца) после «одной-двух» идут от первой серии цепочки: считаем по истории срывов.
+  const longFrom = longStagesFrom(rows.map((r) => ({ kind: r.kind, at: new Date(r.at), streakFrom: new Date(r.streak_from) })));
   return {
     user: userRow(u.rows[0]),
     habit: habitRow(h.rows[0]),
-    streaks: { pastMs: Math.round(s.past), bestMs: Math.round(s.best), count: s.count, lastAt: s.last ? new Date(s.last).toISOString() : null },
+    streaks: {
+      pastMs: Math.round(rows.reduce((a, r) => a + r.ms, 0)),
+      bestMs: Math.round(rows.reduce((a, r) => Math.max(a, r.ms), 0)),
+      count: rows.length,
+      lastAt: last ? new Date(last.at).toISOString() : null,
+      longFrom: longFrom ? longFrom.toISOString() : null,
+    },
   };
 };
 
@@ -137,8 +142,9 @@ export const createApi = ({ db, botToken, diag = false, chatUrl = null }: { db: 
     if (!input) return c.json({ error: 'invalid' }, 400);
     const uid = c.get('uid');
     const done = await db.tx(async (q) => {
-      const h = (await q("select quit_at from habits where user_id = $1 and kind = 'cigarettes' for update", [uid])).rows[0];
-      if (!h || h.quit_at === null) return false;
+      // Счётчик должен идти: на паузе и до запланированного отказа срыва не бывает.
+      const h = (await q("select quit_at, quit_at > now() as planned from habits where user_id = $1 and kind = 'cigarettes' for update", [uid])).rows[0];
+      if (!h || h.quit_at === null || h.planned) return false;
       const at = (await q('insert into lapses (user_id, kind, streak_from) values ($1, $2, $3) returning at', [uid, input.kind, h.quit_at])).rows[0].at;
       await q("update habits set quit_at = $2, updated_at = now() where user_id = $1 and kind = 'cigarettes'", [uid, input.kind === 'slip' ? at : null]);
       return true;

@@ -16,10 +16,11 @@ import {
   UserPlus,
   Wind,
 } from '@phosphor-icons/react';
-import { STAGES, currentStage, dayMonthText, daysOf, durationText, elapsed, fmt, fmtShort, perYear, smokeFree, stageEnd, stageKey, streakTotals, whileSmoking, type Stage } from '@chekmayman/core';
+import { STAGES, currentStage, dayMonthText, daysOf, durationText, elapsed, fmt, fmtShort, isLongStage, perYear, smokeFree, stageKey, stageProgress, streakTotals, timeText, whileSmoking, type Stage, type StageView } from '@chekmayman/core';
 import { RECORDS } from './data';
 import { useLang, useT, type Dict } from './i18n';
-import { getApp, recordCraving, showToast, useApp, useNow } from './store';
+import { getApp, recordCraving, saveHabit, showToast, useApp, useNow } from './store';
+import { STAGE_ICONS } from './stageIcons';
 import { Bar, Card, Cover, HeadLink, IconTile, LargeTitle, LightButton, Orb, POSE_BREATH, poseProgress, PrimaryButton, Screen, SectionHead, STATIC, Switch, Tick, BottomBar } from './ui';
 
 const NB = '\u00A0';
@@ -31,6 +32,8 @@ const params = new URLSearchParams(location.search);
  * Всё, что экраны считают из привычки, серий и текущего времени. Счётчик и этапы идут от начала текущей
  * серии; деньги, сигареты и дни складываются из всех серий, так что срыв их не обнуляет.
  * paused: человек снова курит, счётчик стоит, пока он сам не начнёт заново.
+ * planned: отказ запланирован, счётчик ждёт этой даты (clock: настоящее время, а не дата отказа).
+ * Этапы: короткие от текущей серии, длинные от первой серии цепочки «одна-две» (longFrom).
  */
 export const useModel = (stepMs = 1000) => {
   const app = useApp();
@@ -39,13 +42,15 @@ export const useModel = (stepMs = 1000) => {
   const habit = app.habit!;
   const clock = useNow(stepMs);
   const paused = !app.quitAt;
+  const planned = !!app.quitAt && app.quitAt.getTime() > clock.getTime() + 60_000;
   const quitAt = app.quitAt ?? clock;
   // Часы телефона могут отставать от даты отказа на секунды: счётчик не уходит в минус.
   const now = clock < quitAt ? quitAt : clock;
-  const cur = currentStage(STAGES, quitAt, now);
+  const longFrom = app.streaks.longFrom ? new Date(app.streaks.longFrom) : null;
+  const cur = stageProgress(quitAt, longFrom, now);
   const streak = streakTotals(app.streaks, app.quitAt, now);
   return {
-    t, lang, habit, quitAt, now, paused, streak,
+    t, lang, habit, quitAt, now, clock, paused, planned, longFrom, streak,
     history: app.streaks.count > 0,
     totals: smokeFree(habit, streak.totalMs),
     el: elapsed(quitAt, now),
@@ -91,8 +96,13 @@ const HomeOrb = memo(({ progress, children }: { progress: number; children: Reac
 });
 
 export const Home = () => {
-  const { t, lang, totals, el, cur, curStage, paused, history, streak, now } = useModel(1000);
+  const { t, lang, habit, totals, el, cur, curStage, paused, planned, history, streak, now, clock, quitAt } = useModel(1000);
   const { cravings } = useApp();
+  // До запланированного отказа: сколько осталось, крупно днями, в последние сутки часами.
+  const until = quitAt.getTime() - clock.getTime();
+  const untilDays = Math.floor(until / 86_400_000);
+  const [untilNum, untilUnit] = untilDays >= 1 ? [untilDays, t.units.days(untilDays)] : t.stage.title(Math.max(1, Math.ceil(until / 3_600_000)), 'soat').split(NB);
+  const startNow = () => saveHabit({ perDay: habit.perDay, packPrice: habit.packPrice, packSize: habit.packSize, years: habit.years, quitAt: clock.toISOString() });
   // Секунды тикают: выделяем их из готовой строки, чтобы поставить в блок постоянной ширины.
   const [, hmsHead, hmsSeconds, hmsTail] = t.home.hms(el.hours, el.minutes, el.seconds).match(/^(.*\D)(\d+)(\D*)$/)!;
   // Трёхзначный счёт дней должен оставаться внутри формы.
@@ -108,7 +118,22 @@ export const Home = () => {
         >
           <GearSix size={26} aria-hidden />
         </button>
-        {paused ? (
+        {planned ? (
+          // Отказ запланирован: обратный отсчёт до даты и «начать сейчас», если человек готов раньше.
+          <HomeOrb progress={0}>
+            <div data-on-mesh className="text-[17px] font-medium">{t.home.planned}</div>
+            <div className="mt-1 flex items-baseline justify-center">
+              <span data-on-mesh className="text-[88px] font-extrabold leading-[0.9] tracking-[-0.02em]">{untilNum}</span>
+              <span className="w-0 whitespace-nowrap">
+                <span data-on-mesh className="ml-2 text-[28px] font-bold">{untilUnit}</span>
+              </span>
+            </div>
+            <div data-on-mesh className="mt-3 text-[15px] font-medium">{`${dayMonthText(quitAt, lang)}, ${timeText(quitAt)}`}</div>
+            <LightButton className="mt-6" onClick={startNow}>
+              {t.home.startNow}
+            </LightButton>
+          </HomeOrb>
+        ) : paused ? (
           // Снова курит: на форме лучшая серия и одно действие, начать заново. Без упрёка и без таймера.
           <HomeOrb progress={0}>
             <div data-on-mesh className="text-[17px] font-medium">{t.home.best}</div>
@@ -148,7 +173,27 @@ export const Home = () => {
         )}
       </div>
 
-      {!paused && (
+      {planned && (
+        <>
+          <SectionHead>{t.home.prep}</SectionHead>
+          <Card className="px-5 py-1">
+            <ol>
+              {t.home.prepItems.map((x, i) => (
+                <li key={x} className={`flex gap-3 py-4 ${i ? 'border-t-2 border-[var(--c-bg)]' : ''}`}>
+                  <span className="w-5 shrink-0 text-[17px] font-extrabold leading-[23px] text-[var(--c-accent)]">{i + 1}</span>
+                  <span className="text-[17px] leading-[23px]">{x}</span>
+                </li>
+              ))}
+            </ol>
+          </Card>
+          <button onClick={() => go('reasons')} className="mx-4 mt-3 flex min-h-14 w-[calc(100%-32px)] items-center gap-3 rounded-[24px] bg-[var(--c-card)] px-5 py-3 text-left active:bg-[var(--c-card-2)]">
+            <span className="flex-1 text-[17px] font-semibold">{t.home.prepReasons}</span>
+            <CaretRight size={18} weight="bold" color="var(--c-label2)" aria-hidden />
+          </button>
+        </>
+      )}
+
+      {!paused && !planned && (
       <Card className="mt-4 p-5">
         <div className="flex items-baseline justify-between gap-3 text-[15px] text-[var(--c-label2)]">
           <span className="font-medium">{t.home.next}</span>
@@ -160,9 +205,15 @@ export const Home = () => {
       </Card>
       )}
 
-      {/* После срыва здесь всё время без сигарет по всем попыткам, поэтому «Jami», а не «за это время». */}
-      <SectionHead action={<HeadLink onClick={() => go('calc')}>{t.home.calc}</HeadLink>}>{history ? t.home.total : t.home.meanwhile}</SectionHead>
-      {history ? (
+      {/* После срыва здесь всё время без сигарет по всем попыткам, поэтому «Jami», а не «за это время».
+          До запланированного отказа считать нечего: показываем, сколько сэкономит год. */}
+      <SectionHead action={<HeadLink onClick={() => go('calc')}>{t.home.calc}</HeadLink>}>{history ? t.home.total : planned ? t.calc.title : t.home.meanwhile}</SectionHead>
+      {planned && !history ? (
+        <Card className="p-5">
+          <div className="text-[28px] font-extrabold leading-8 tracking-[-0.01em]">{`${fmt(perYear(habit))}${NB}${t.units.som}`}</div>
+          <div className="mt-1 text-[15px] leading-5 text-[var(--c-label2)]">{t.calc.year}</div>
+        </Card>
+      ) : history ? (
         // Все дни без сигарет по всем попыткам стоят первыми: их срыв не отнял.
         <div className="mx-4 grid grid-cols-2 gap-3">
           <Stat value={`${daysOf(streak.totalMs)}${NB}${t.units.days(daysOf(streak.totalMs))}`} label={t.lapse.days} />
@@ -212,7 +263,7 @@ export const Home = () => {
 // ---------- Hisob-kitob ----------
 
 export const Calc = () => {
-  const { t, lang, habit, totals, el, history, streak } = useModel(60_000);
+  const { t, lang, habit, totals, el, history, streak, planned } = useModel(60_000);
   const C = t.calc;
   const u = t.units;
   const w = whileSmoking(habit);
@@ -228,6 +279,9 @@ export const Calc = () => {
         <div className="mt-2 text-[15px] text-[var(--c-label2)]">{C.yearNote(habit.perDay, habit.packPrice)}</div>
       </Card>
 
+      {/* До запланированного отказа этих цифр ещё нет. */}
+      {!(planned && !history) && (
+      <>
       <SectionHead action={<HeadLink>{C.how}</HeadLink>}>{history ? C.allDays(daysOf(streak.totalMs)) : C.inDays(el.days)}</SectionHead>
       <div className="mx-4 grid grid-cols-2 gap-3">
         <Stat value={`${fmt(totals.money)}${NB}${u.som}`} label={C.money} />
@@ -247,6 +301,8 @@ export const Calc = () => {
           </span>
         ))}
       </Card>
+      </>
+      )}
 
       {/* Годы курения: одно крупное число и три коротких под ним. Без стажа секции нет. */}
       {habit.years > 0 && (
@@ -280,6 +336,9 @@ export const Calc = () => {
 // ---------- Yordam: экран тяги ----------
 
 const TOTAL = 300;
+/** Дыхание: вдох 4 секунды, выдох 6, без задержек. Удлинённый выдох успокаивает; цикл совпадает с анимацией формы. */
+const INHALE = 4;
+const CYCLE = 10;
 /** Первую минуту «Oʻtib ketdi» тональная: не зовём уйти с первой секунды. */
 const CALM = 60;
 /** Для снимков: ?tick=N задаёт прошедшие секунды; без него снимок стоит на 65-й, кнопка уже зелёная. */
@@ -288,13 +347,14 @@ const TICK = Number(params.get('tick') ?? 65);
 export const Help = () => {
   const t = useT();
   const app = useApp();
-  const PHASES = [t.help.inhale, t.help.hold, t.help.exhale, t.help.hold];
+
   // Свои причины человека; пока их нет, общие, а деньги в них из его же цифр.
   const reasons = app.reasons.length ? app.reasons : t.help.reasons(Math.round(perYear(app.habit!) / 12 / 1000) * 1000);
-  // Цикл 4-4-4-4 совпадает с анимацией формы. На каждой смене фазы лёгкая вибрация Telegram.
+  // На каждой смене вдоха и выдоха лёгкая вибрация Telegram.
   const [tick, setTick] = useState(STATIC ? TICK : 0);
   const [reason, setReason] = useState(0);
   const [busy, setBusy] = useState(false);
+  const clock = useNow(60_000);
   useEffect(() => {
     // Во время дыхания свайп вниз не должен закрывать Mini App.
     tg()?.disableVerticalSwipes?.();
@@ -308,10 +368,13 @@ export const Help = () => {
     };
   }, []);
   useEffect(() => {
-    if (!STATIC && tick % 4 === 0) tg()?.HapticFeedback?.impactOccurred?.('soft');
+    const pos = tick % CYCLE;
+    if (!STATIC && (pos === 0 || pos === INHALE)) tg()?.HapticFeedback?.impactOccurred?.('soft');
   }, [tick]);
-  const phase = PHASES.at(Math.floor(tick / 4) % 4)!;
-  const count = 4 - (tick % 4);
+  const pos = tick % CYCLE;
+  const inhale = pos < INHALE;
+  const phase = inhale ? t.help.inhale : t.help.exhale;
+  const count = inhale ? INHALE - pos : CYCLE - pos;
   const left = Math.max(0, TOTAL - tick);
   const timer = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const [leftHead, leftTail] = t.help.left('\u0000').split('\u0000');
@@ -325,7 +388,8 @@ export const Help = () => {
   };
   const chat = app.chatUrl;
   const openChat = () => (tg()?.openTelegramLink ? tg().openTelegramLink(chat) : window.open(chat!, '_blank'));
-  const canLapse = !!app.quitAt;
+  // Срыв возможен, только когда счётчик идёт: не на паузе и не до запланированного отказа.
+  const canLapse = !!app.quitAt && app.quitAt.getTime() <= clock.getTime() + 60_000;
 
   return (
     <Screen tabbar={false} bottom={140}>
@@ -391,42 +455,92 @@ const Step = ({ at, dot, children }: { at: 'first' | 'middle' | 'last'; dot: Rea
   </div>
 );
 
+/** Значок этапа на круглой подложке: пройден (акцент), текущий (заливка акцентом), впереди (приглушён). */
+export const StageIcon = ({ stage, state, size = 44 }: { stage: Stage; state: 'passed' | 'current' | 'upcoming'; size?: number }) => {
+  const Icon = STAGE_ICONS[stageKey(stage)] ?? CheckCircle;
+  const cls =
+    state === 'current'
+      ? 'bg-[var(--c-accent)] text-[var(--c-on-accent)]'
+      : state === 'passed'
+        ? 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
+        : 'bg-[var(--c-fill)] text-[var(--c-label2)]';
+  return (
+    <span className={`flex shrink-0 items-center justify-center rounded-full ${cls}`} style={{ width: size, height: size }} aria-hidden>
+      <Icon size={Math.round(size * 0.5)} weight={state === 'upcoming' ? 'regular' : 'fill'} />
+    </span>
+  );
+};
+
+/** Строка этапа в списке: значок, название, дата справа, описание. */
+const StageRow = ({ view, state, showDate, first, children }: { view: StageView; state: 'passed' | 'current' | 'upcoming'; showDate: boolean; first?: boolean; children?: React.ReactNode }) => {
+  const { t, lang } = { t: useT(), lang: useLang() };
+  return (
+    <li className={`flex gap-4 py-4 ${first ? '' : 'border-t-2 border-[var(--c-bg)]'}`}>
+      <StageIcon stage={view.stage} state={state} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className={`text-[17px] font-bold leading-[23px] ${state === 'upcoming' ? '' : ''}`}>{stageTitle(t, view.stage)}</span>
+          {showDate && <span className="shrink-0 text-[15px] text-[var(--c-label2)]">{dayMonthText(view.end, lang)}</span>}
+        </span>
+        <span className="sr-only">{state === 'passed' ? t.stages.passed : state === 'current' ? t.stages.current : t.stages.upcoming}</span>
+        <span className="mt-0.5 block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, view.stage)}</span>
+        {children}
+      </span>
+    </li>
+  );
+};
+
+/** Ссылка на экран всех этапов. */
+const AllStagesLink = () => {
+  const t = useT();
+  return (
+    <button onClick={() => go('stages')} className="mx-4 mt-3 flex min-h-14 w-[calc(100%-32px)] items-center gap-3 rounded-[24px] bg-[var(--c-card)] px-5 py-3 text-left active:bg-[var(--c-card-2)]">
+      <span className="flex-1 text-[17px] font-semibold">{t.health.allStages}</span>
+      <CaretRight size={18} weight="bold" color="var(--c-label2)" aria-hidden />
+    </button>
+  );
+};
+
+/** На паузе: какие этапы тело успело пройти в лучшей из попыток. Это было, и это не стирается. */
+const reachedInBest = (bestMs: number) => currentStage(STAGES, new Date(0), new Date(bestMs)).passed;
+
 export const Health = () => {
-  const { t, lang, quitAt, cur, curStage, paused, streak, now } = useModel(60_000);
-  if (paused) {
-    // Что тело успело в лучшей из попыток: это было, и это не стирается.
-    const reached = currentStage(STAGES, new Date(0), new Date(streak.bestMs)).passed;
+  const { t, lang, quitAt, cur, curStage, paused, planned, longFrom, streak, now } = useModel(60_000);
+  if (paused || planned) {
+    const reached = paused ? reachedInBest(streak.bestMs) : 0;
     const before = STAGES.slice(0, reached).filter((s) => stageText(t, s)).reverse().slice(0, 4);
     return (
       <Screen title={t.health.title}>
         <LargeTitle>{t.health.title}</LargeTitle>
         <Card className="p-5">
-          <p className="text-[17px] leading-[23px]">{t.health.paused}</p>
-          <PrimaryButton className="mt-5 w-full" onClick={() => go('restart')}>
-            {t.home.restart}
-          </PrimaryButton>
+          <p className="text-[17px] leading-[23px]">{paused ? t.health.paused : t.health.planned(quitAt)}</p>
+          {paused && (
+            <PrimaryButton className="mt-5 w-full" onClick={() => go('restart')}>
+              {t.home.restart}
+            </PrimaryButton>
+          )}
         </Card>
         {before.length > 0 && (
           <>
             <SectionHead>{t.health.before}</SectionHead>
-            <Card className="px-5 py-2">
-              {before.map((s) => (
-                <div key={stageKey(s)} className="flex items-start gap-3 py-3">
-                  <CheckCircle size={26} weight="fill" color="var(--c-label2)" className="shrink-0" aria-hidden />
-                  <span className="min-w-0">
-                    <span className="block text-[17px] font-bold">{stageTitle(t, s)}</span>
-                    <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, s)}</span>
-                  </span>
-                </div>
-              ))}
+            <Card className="px-5 py-1">
+              <ol>
+                {before.map((s, i) => (
+                  <StageRow key={stageKey(s)} first={i === 0} view={{ stage: s, index: 0, from: quitAt, end: quitAt, passed: true }} state="passed" showDate={false} />
+                ))}
+              </ol>
             </Card>
           </>
         )}
+        <AllStagesLink />
       </Screen>
     );
   }
-  const next = STAGES.slice(cur.index + 1, cur.index + 4);
-  const done = STAGES.slice(0, cur.passed).filter((s) => stageText(t, s)).reverse().slice(0, 3);
+  // Ближайшие по времени этапы после текущего и последние пройденные: с двумя точками отсчёта порядок по датам.
+  const byEnd = (a: StageView, b: StageView) => a.end.getTime() - b.end.getTime();
+  const next = cur.views.filter((v) => !v.passed && v.index !== cur.index).sort(byEnd).slice(0, 3);
+  const done = cur.views.filter((v) => v.passed && stageText(t, v.stage)).sort(byEnd).reverse().slice(0, 3);
+  const keptLong = longFrom && longFrom.getTime() < quitAt.getTime();
   return (
     <Screen title={t.health.title}>
       <LargeTitle>{t.health.title}</LargeTitle>
@@ -441,6 +555,8 @@ export const Health = () => {
               <span className="ml-1 text-[17px] font-semibold text-[var(--c-label2)]">{t.health.unit}</span>
             </div>
             <div className="mt-2 text-[15px] leading-5 text-[var(--c-label2)]">{t.home.from(quitAt)}</div>
+            {/* После «одной-двух»: длинные этапы не начались заново, и это видно. */}
+            {keptLong && <div className="mt-1 text-[15px] leading-5 text-[var(--c-label2)]">{t.health.longKept(longFrom)}</div>}
           </div>
           <button aria-label={t.health.share} className="-mr-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--c-fill)]">
             <Export size={22} weight="bold" aria-hidden />
@@ -449,10 +565,10 @@ export const Health = () => {
         <Bar value={(cur.passed + cur.fraction) / STAGES.length} className="mt-4" />
       </Card>
 
-      <SectionHead>{t.health.upcoming}</SectionHead>
+      <SectionHead action={<HeadLink onClick={() => go('stages')}>{t.health.all}</HeadLink>}>{t.health.upcoming}</SectionHead>
       <Card className="px-5 py-3">
         {/* Текущий этап первым и выделен: точка акцентом, полоса и сколько осталось. */}
-        <Step at="first" dot={<span className="relative mt-[17px] h-3 w-3 rounded-full bg-[var(--c-accent)]" />}>
+        <Step at={next.length ? 'first' : 'last'} dot={<span className="relative mt-[17px] h-3 w-3 rounded-full bg-[var(--c-accent)]" />}>
           <span className="flex items-baseline justify-between gap-2">
             <span className="text-[28px] font-extrabold leading-8">{stageTitle(t, curStage)}</span>
             <span className="text-[15px] text-[var(--c-label2)]">{dayMonthText(cur.end, lang)}</span>
@@ -461,29 +577,78 @@ export const Health = () => {
           <Bar value={cur.fraction} className="mt-3" />
           <span className="mt-2 block text-[15px] font-semibold text-[var(--c-accent)]">{leftText(t, cur.end, now, cur.daysLeft)}</span>
         </Step>
-        {next.map((s, i) => (
-          <Step key={stageKey(s)} at={i === next.length - 1 ? 'last' : 'middle'} dot={<span className="relative mt-[16px] h-3 w-3 rounded-full border-2 border-[var(--c-label2)] bg-[var(--c-card)]" />}>
+        {next.map((v, i) => (
+          <Step key={stageKey(v.stage)} at={i === next.length - 1 ? 'last' : 'middle'} dot={<span className="relative mt-[16px] h-3 w-3 rounded-full border-2 border-[var(--c-label2)] bg-[var(--c-card)]" />}>
             <span className="flex items-baseline justify-between gap-2">
-              <span className="text-[20px] font-bold leading-7">{stageTitle(t, s)}</span>
-              <span className="text-[15px] text-[var(--c-label2)]">{dayMonthText(stageEnd(quitAt, s), lang)}</span>
+              <span className="text-[20px] font-bold leading-7">{stageTitle(t, v.stage)}</span>
+              <span className="text-[15px] text-[var(--c-label2)]">{dayMonthText(v.end, lang)}</span>
             </span>
-            <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, s)}</span>
+            <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, v.stage)}</span>
           </Step>
         ))}
       </Card>
 
-      <SectionHead action={<HeadLink>{t.health.all}</HeadLink>}>{t.health.done}</SectionHead>
-      <Card className="px-5 py-2">
-        {done.map((s) => (
-          <div key={stageKey(s)} className="flex items-start gap-3 py-3">
-            <CheckCircle size={26} weight="fill" color="var(--c-accent)" className="shrink-0" aria-hidden />
-            <span className="min-w-0">
-              <span className="block text-[17px] font-bold">{stageTitle(t, s)}</span>
-              <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, s)}</span>
-            </span>
-          </div>
-        ))}
-      </Card>
+      {done.length > 0 && (
+        <>
+          <SectionHead>{t.health.done}</SectionHead>
+          <Card className="px-5 py-1">
+            <ol>
+              {done.map((v, i) => (
+                <StageRow key={stageKey(v.stage)} first={i === 0} view={v} state="passed" showDate={false} />
+              ))}
+            </ol>
+          </Card>
+        </>
+      )}
+      <AllStagesLink />
+    </Screen>
+  );
+};
+
+// ---------- Все этапы ----------
+
+/**
+ * Все 24 этапа двумя группами: первые недели (после сигареты идут заново) и месяцы и годы (идут от первой
+ * даты, одна-две сигареты их не обнуляют). У каждого свой значок; текущий с полосой и сколько осталось.
+ * На паузе пройденными отмечены этапы лучшей попытки, без дат.
+ */
+export const Stages = () => {
+  const { t, cur, paused, planned, streak, now } = useModel(60_000);
+  const reached = paused ? reachedInBest(streak.bestMs) : 0;
+  const stateOf = (v: StageView): 'passed' | 'current' | 'upcoming' =>
+    paused ? (v.index < reached ? 'passed' : 'upcoming') : v.passed ? 'passed' : v.index === cur.index && !planned ? 'current' : 'upcoming';
+  const group = (long: boolean, title: string, note: string) => {
+    const list = cur.views.filter((v) => isLongStage(v.stage) === long);
+    return (
+      <>
+        <SectionHead>{title}</SectionHead>
+        <p className="-mt-1 mx-5 mb-3 text-[15px] leading-5 text-[var(--c-label2)]">{note}</p>
+        <Card className="px-5 py-1">
+          <ol>
+            {list.map((v, i) => {
+              const state = stateOf(v);
+              return (
+                <StageRow key={stageKey(v.stage)} first={i === 0} view={v} state={state} showDate={!paused}>
+                  {state === 'current' && (
+                    <>
+                      <Bar value={cur.fraction} className="mt-3" />
+                      <span className="mt-2 block text-[15px] font-semibold text-[var(--c-accent)]">{leftText(t, cur.end, now, cur.daysLeft)}</span>
+                    </>
+                  )}
+                </StageRow>
+              );
+            })}
+          </ol>
+        </Card>
+      </>
+    );
+  };
+  return (
+    <Screen title={t.stages.title}>
+      <h1 className="mx-5 mt-2 text-[40px] font-extrabold leading-[44px] tracking-[-0.02em] short:text-[32px] short:leading-9">{t.stages.title}</h1>
+      <div className="h-2" />
+      {group(false, t.stages.short, t.stages.shortNote)}
+      {group(true, t.stages.long, t.stages.longNote)}
     </Screen>
   );
 };

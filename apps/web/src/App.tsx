@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
-import { Article, Calc, Community, Health, Help, Home, Learn } from './screens';
+import { Article, Calc, Community, Health, Help, Home, Learn, Stages } from './screens';
 import { Onboarding } from './onboarding';
 import { Privacy, Profile, ProfileEdit } from './profile';
 import { Lapse, LapseDone, Reasons, Restart } from './lapse';
@@ -8,7 +8,7 @@ import { initTheme } from './theme';
 import { useT } from './i18n';
 import { hideToast, holdToast, start, useApp, useToast } from './store';
 
-type ScreenId = Tab | 'calc' | 'article' | 'profile' | 'profile-edit' | 'privacy' | 'lapse' | 'lapse-done' | 'restart' | 'reasons';
+type ScreenId = Tab | 'calc' | 'article' | 'profile' | 'profile-edit' | 'privacy' | 'lapse' | 'lapse-done' | 'restart' | 'reasons' | 'stages';
 
 /** Экраны: вкладка в нижней панели и куда ведёт «Назад» Telegram. */
 const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: ScreenId | 'last-tab' }> = {
@@ -16,6 +16,7 @@ const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: S
   calc: { view: Calc, tab: 'home', parent: 'home' },
   help: { view: Help, parent: 'last-tab' },
   health: { view: Health, tab: 'health' },
+  stages: { view: Stages, tab: 'health', parent: 'health' },
   community: { view: Community, tab: 'community' },
   learn: { view: Learn, tab: 'learn' },
   article: { view: Article, tab: 'learn', parent: 'learn' },

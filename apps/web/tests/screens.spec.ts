@@ -28,13 +28,18 @@ const orbClip = async (page: Page) => {
 // onb-N: шаг N первого запуска (?onboarding=1&step=N), варианты из VARIANTS, остальные через ?screen=.
 const SCREENS = [
   'home', 'onb-0', 'onb-1', 'onb-2', 'onb-3', 'calc', 'help', 'health', 'community', 'learn', 'article', 'profile', 'profile-edit', 'privacy',
-  'home-history', 'home-new-streak', 'home-paused', 'health-paused', 'calc-history', 'lapse', 'lapse-done', 'lapse-done-relapse', 'restart', 'reasons', 'profile-paused',
+  'home-history', 'home-new-streak', 'home-paused', 'home-planned', 'health-history', 'health-planned', 'stages', 'stages-history', 'stages-paused', 'health-paused', 'calc-history', 'lapse', 'lapse-done', 'lapse-done-relapse', 'restart', 'reasons', 'profile-paused',
 ];
 /** Состояния после срыва: history — были срывы, paused — снова курит, kind — какой срыв только что записан. */
 const VARIANTS: Record<string, string> = {
   'home-history': 'screen=home&history=1&cravings=12',
   'home-paused': 'screen=home&paused=1&cravings=12',
   'home-new-streak': 'screen=home&history=1&fresh=1',
+  'home-planned': 'screen=home&planned=1',
+  'health-history': 'screen=health&history=1',
+  'health-planned': 'screen=health&planned=1',
+  'stages-history': 'screen=stages&history=1',
+  'stages-paused': 'screen=stages&paused=1',
   'health-paused': 'screen=health&paused=1',
   'calc-history': 'screen=calc&history=1',
   'lapse-done': 'screen=lapse-done&history=1',
@@ -202,9 +207,9 @@ for (const theme of THEMES) {
     test('help: текст на форме контрастен на вдохе и на выдохе, в каждой фазе (по пикселям)', async ({ page }) => {
         // Десятки снимков по кадрам: на загруженной машине дольше 30 секунд.
         test.setTimeout(120_000);
-      // Секунды 65, 69 и 73: «Nafas oling», «Ushlab turing» и самая длинная подпись «Nafas chiqaring».
+      // Секунды 61 и 65: «Nafas oling» и самая длинная подпись «Nafas chiqaring».
       for (const breath of [0.82, 1]) {
-        for (const tick of [65, 69, 73]) {
+        for (const tick of [61, 65]) {
           for (const frame of [0, 21_000, 41_000, 95_000]) {
             await open(page, 'help', theme, `&static=1&frame=${frame}&breath=${breath}&tick=${tick}`);
             await expectContrast(page, `масштаб ${breath}, секунда ${tick}, кадр ${frame}`);
@@ -367,7 +372,7 @@ for (const theme of THEMES) {
       test('home, help и обложки: текст контрастен (по пикселям)', async ({ page }) => {
         // Десятки снимков по кадрам: на загруженной машине дольше 30 секунд.
         test.setTimeout(120_000);
-        for (const [screen, extra] of [['home', ''], ['home-paused', ''], ['help', '&breath=0.82&tick=73'], ['help', '&breath=1&tick=73']]) {
+        for (const [screen, extra] of [['home', ''], ['home-paused', ''], ['home-planned', ''], ['help', '&breath=0.82&tick=65'], ['help', '&breath=1&tick=65']]) {
           for (const frame of FRAMES) {
             await open(page, screen, theme, `&static=1&frame=${frame}${extra}`);
             await expectContrast(page, `${screen}${extra}, кадр ${frame}`);

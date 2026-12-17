@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Minus, Plus } from '@phosphor-icons/react';
-import { HABIT_DEFAULTS, dateParts, fmt, type HabitInput } from '@chekmayman/core';
+import { HABIT_DEFAULTS, PLAN_MAX_DAYS, dateParts, fmt, type HabitInput } from '@chekmayman/core';
 import { useT } from './i18n';
 
 /**
@@ -106,16 +106,33 @@ export const toInputs = (d: Date) => {
 };
 export const fromInputs = (date: string, time: string) => new Date(`${date}T${time || '00:00'}`);
 
-export type QuitDraft = { mode: 'now' | 'earlier'; date: string; time: string };
-export const quitDraft = (at?: Date | null, now = new Date()): QuitDraft => ({ mode: at ? 'earlier' : 'now', ...toInputs(at ?? now) });
-/** Дата отказа из черновика; null, если дата пустая, в будущем или раньше min (последнего срыва). */
-export const quitAtOf = (q: QuitDraft, now = new Date(), min?: Date | null): Date | null => {
-  if (q.mode === 'now') return now;
+/** now: с этой минуты; earlier: уже бросил; later: запланированный отказ, до PLAN_MAX_DAYS вперёд. */
+export type QuitDraft = { mode: 'now' | 'earlier' | 'later'; date: string; time: string };
+export const quitDraft = (at?: Date | null, now = new Date()): QuitDraft => ({
+  mode: !at ? 'now' : at.getTime() > now.getTime() + 60_000 ? 'later' : 'earlier',
+  ...toInputs(at ?? now),
+});
+const DAY = 86_400_000;
+
+type QuitCheck = { at: Date | null; problem: 'future' | 'past' | 'tooFar' | 'beforeLapse' | null };
+/** Проверка черновика: дата или что с ней не так. min: последний срыв, раньше него нельзя. */
+export const checkQuit = (q: QuitDraft, now = new Date(), min?: Date | null): QuitCheck => {
+  if (q.mode === 'now') return { at: now, problem: null };
   const d = fromInputs(q.date, q.time);
-  if (Number.isNaN(d.getTime()) || d.getTime() > now.getTime() + 60_000) return null;
+  if (Number.isNaN(d.getTime())) return { at: null, problem: null };
+  const t = d.getTime();
+  if (q.mode === 'later') {
+    if (t <= now.getTime() + 60_000) return { at: null, problem: 'past' };
+    if (t > now.getTime() + PLAN_MAX_DAYS * DAY) return { at: null, problem: 'tooFar' };
+    return { at: d, problem: null };
+  }
+  if (t > now.getTime() + 60_000) return { at: null, problem: 'future' };
   // Поля точны до минуты, срыв до секунды: та же минута, что и срыв, считается допустимой.
-  return min && d.getTime() < Math.floor(min.getTime() / 60_000) * 60_000 ? null : d;
+  if (min && t < Math.floor(min.getTime() / 60_000) * 60_000) return { at: null, problem: 'beforeLapse' };
+  return { at: d, problem: null };
 };
+/** Дата отказа из черновика; null, если её нельзя принять. */
+export const quitAtOf = (q: QuitDraft, now = new Date(), min?: Date | null) => checkQuit(q, now, min).at;
 
 /** Сегмент переключателя «Сейчас / Раньше»: один акцент на экране остаётся у главной кнопки. */
 const Segment = ({ on, children, onClick }: { on: boolean; children: React.ReactNode; onClick: () => void }) => (
@@ -124,7 +141,7 @@ const Segment = ({ on, children, onClick }: { on: boolean; children: React.React
     role="radio"
     aria-checked={on}
     onClick={onClick}
-    className={`h-11 flex-1 rounded-full text-[17px] font-semibold ${on ? 'bg-[var(--c-card-2)] text-[var(--c-label)] shadow-[0_1px_3px_rgba(0,0,0,0.25)]' : 'text-[var(--c-label2)]'}`}
+    className={`h-11 min-w-0 flex-1 rounded-full px-1 text-[17px] font-semibold ${on ? 'bg-[var(--c-card-2)] text-[var(--c-label)] shadow-[0_1px_3px_rgba(0,0,0,0.25)]' : 'text-[var(--c-label2)]'}`}
   >
     {children}
   </button>
@@ -134,30 +151,44 @@ const Segment = ({ on, children, onClick }: { on: boolean; children: React.React
 const inputCls = 'h-14 w-full min-w-0 rounded-full bg-[var(--c-field)] px-5 text-[20px] font-bold text-[var(--c-label)] outline-none focus:ring-2 focus:ring-[var(--c-accent)]';
 
 /** «Сейчас» или «раньше» с датой и временем. now: текущее время экрана (в демо замороженное). */
+/**
+ * allowNow: переключатель «Сейчас / Раньше / Позже»; без него только поля даты в режиме value.mode
+ * (профиль: «раньше» для идущего счётчика, «позже» для запланированного отказа).
+ */
 export const QuitFields = ({ value, onChange, now, allowNow = true, min = null }: { value: QuitDraft; onChange: (q: QuitDraft) => void; now: Date; allowNow?: boolean; min?: Date | null }) => {
   const t = useT();
   const o = t.onboarding;
-  const at = quitAtOf(value, now, min);
-  const wrong = value.mode === 'earlier' && at === null && !!value.date;
-  const early = wrong && quitAtOf(value, now) !== null;
+  const { at, problem } = checkQuit(value, now, min);
   const today = toInputs(now).date;
+  const lastDay = toInputs(new Date(now.getTime() + PLAN_MAX_DAYS * DAY)).date;
+  // Переключение режима ставит понятную дату: «позже» по умолчанию завтра в 9:00, «раньше» сейчас.
+  const pick = (mode: QuitDraft['mode']) => {
+    if (mode === 'later' && value.mode !== 'later') {
+      const tomorrow = toInputs(new Date(now.getTime() + DAY)).date;
+      return onChange({ mode, date: tomorrow, time: '09:00' });
+    }
+    if (mode === 'earlier' && value.mode !== 'earlier') return onChange({ mode, ...toInputs(now) });
+    onChange({ ...value, mode });
+  };
+  const message = problem === 'future' ? o.future : problem === 'past' ? o.past : problem === 'tooFar' ? o.tooFar(PLAN_MAX_DAYS) : problem === 'beforeLapse' ? o.beforeLapse : null;
   return (
     <div className="mx-4">
       {allowNow && (
         <div role="radiogroup" className="flex gap-1 rounded-full bg-[var(--c-field)] p-1.5">
-          <Segment on={value.mode === 'now'} onClick={() => onChange({ ...value, mode: 'now' })}>{o.quitNow}</Segment>
-          <Segment on={value.mode === 'earlier'} onClick={() => onChange({ ...value, mode: 'earlier' })}>{o.quitEarlier}</Segment>
+          <Segment on={value.mode === 'earlier'} onClick={() => pick('earlier')}>{o.quitEarlier}</Segment>
+          <Segment on={value.mode === 'now'} onClick={() => pick('now')}>{o.quitNow}</Segment>
+          <Segment on={value.mode === 'later'} onClick={() => pick('later')}>{o.quitLater}</Segment>
         </div>
       )}
-      {value.mode === 'earlier' && (
+      {value.mode !== 'now' && (
         <div className={`${allowNow ? 'mt-4' : ''} grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3`}>
-          <input type="date" aria-label={o.date} className={inputCls} value={value.date} min={min ? toInputs(min).date : undefined} max={today} onChange={(e) => onChange({ ...value, date: e.target.value })} />
+          <input type="date" aria-label={o.date} className={inputCls} value={value.date} min={value.mode === 'later' ? today : min ? toInputs(min).date : undefined} max={value.mode === 'later' ? lastDay : today} onChange={(e) => onChange({ ...value, date: e.target.value })} />
           <input type="time" aria-label={o.time} className={inputCls} value={value.time} onChange={(e) => onChange({ ...value, time: e.target.value })} />
         </div>
       )}
-      {wrong ? (
+      {message ? (
         <p role="alert" className="mt-3 px-1 text-[15px] font-medium text-[var(--c-danger)]">
-          {early ? o.beforeLapse : o.future}
+          {message}
         </p>
       ) : (
         at && <p className="mt-3 px-1 text-[15px] text-[var(--c-label2)]">{o.startsAt(at)}</p>

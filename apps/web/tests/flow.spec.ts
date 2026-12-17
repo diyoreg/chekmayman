@@ -98,7 +98,7 @@ const fakeServer = async (page: Page, initial: { user: any; habit: any; streaks?
       undo = structuredClone(me);
       const ms = Date.parse(NOW) - Date.parse(me.habit.quitAt);
       const s = me.streaks;
-      me.streaks = { pastMs: s.pastMs + ms, bestMs: Math.max(s.bestMs, ms), count: s.count + 1, lastAt: NOW };
+      me.streaks = { pastMs: s.pastMs + ms, bestMs: Math.max(s.bestMs, ms), count: s.count + 1, lastAt: NOW, longFrom: body.kind === 'slip' ? (s.longFrom ?? me.habit.quitAt) : null };
       me.habit.quitAt = body.kind === 'slip' ? NOW : null;
       return json(201, me);
     }
@@ -321,6 +321,10 @@ test('срыв «одна-две»: счётчик заново, дни и де�
   await expect(page.getByRole('heading', { name: 'Всего' })).toBeVisible();
   await expect(page.getByText(/^3\sдня$/)).toBeVisible();
   await expect(page.getByText(/^60\s000\sсум$/)).toBeVisible();
+
+  // Здоровье: короткие этапы заново, длинные идут от первой даты, и это написано.
+  await page.getByRole('button', { name: 'Здоровье' }).click();
+  await expect(page.getByText('Длинные этапы идут с 14\u00A0декабря')).toBeVisible();
 });
 
 test('снова курю: счётчик на паузе, отмена по ошибке, затем начать заново', async ({ page }) => {
@@ -391,4 +395,53 @@ test('свои причины: в облаке Telegram, на экране тя�
   await page.getByRole('button', { name: 'Удалить все мои данные' }).click();
   await expect(page.getByRole('heading', { name: 'Выберите язык' })).toBeVisible();
   expect(await cloud(page)).toEqual({});
+});
+
+// ---------- Хвосты этапа 2: запланированный отказ, все этапы, дыхание ----------
+
+test('запланированный отказ: «Позже», обратный отсчёт и подготовка, затем «Начать сейчас»', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW));
+  await telegram(page, 'ru');
+  const calls = await fakeServer(page);
+  await page.goto('./?static=1');
+  await next(page, 'Продолжить');
+  await next(page, 'Продолжить');
+  await page.getByRole('radio', { name: 'Позже' }).click();
+  // По умолчанию завтра в 9:00 (17.12 15:00 по Ташкенту → 18.12 09:00).
+  await expect(page.getByText('Отсчёт пойдёт с 18 декабря, 09:00')).toBeVisible();
+  await page.getByLabel('Дата').fill('2027-02-01');
+  await expect(page.getByRole('alert')).toHaveText('Не дальше чем на 30 дней вперёд');
+  await page.getByLabel('Дата').fill('2026-12-20');
+  await next(page, 'Продолжить');
+  for (const name of [/обработку данных/, /Евросоюзе/, /18 лет/]) await page.getByRole('checkbox', { name }).click();
+  await page.getByRole('button', { name: 'Начать' }).click();
+  expect(calls.find((c) => c.path === '/onboarding')?.body.habit.quitAt).toBe('2026-12-20T04:00:00.000Z');
+
+  await expect(page.getByText('До отказа')).toBeVisible();
+  await expect(page.locator('[data-on-mesh]', { hasText: /^2$/ })).toBeVisible(); // 2 дня 18 часов: крупно 2
+  await expect(page.getByText('20\u00A0декабря, 09:00')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Подготовка' })).toBeVisible();
+  // Срыва до даты отказа не бывает.
+  await page.goto('./?static=1&screen=help');
+  await expect(page.getByRole('button', { name: 'Была сигарета' })).toHaveCount(0);
+
+  await page.goto('./?static=1');
+  await page.getByRole('button', { name: 'Начать сейчас' }).click();
+  expect(calls.findLast((c) => c.path === '/habit')?.body.quitAt).toBe(NOW);
+  await expect(page.getByText('Вы не курите')).toBeVisible();
+});
+
+test('все этапы: 24 со значками, пройденные отмечены, открываются из «Здоровья»', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW));
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=health');
+  await page.getByRole('button', { name: 'Все этапы' }).click();
+  await expect(page.getByRole('heading', { name: 'Все этапы', level: 1 })).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(24);
+  // Бросил 3 дня назад: пройдены 8 этапов, от часа до трёх дней; текущий «5 дней».
+  await expect(page.getByText('Пройден', { exact: true })).toHaveCount(8);
+  await expect(page.getByText('Текущий этап', { exact: true })).toHaveCount(1);
+  await page.evaluate(() => (window as any).__pressBack());
+  await expect(page.getByRole('heading', { name: 'Здоровье', level: 1 })).toBeVisible();
 });

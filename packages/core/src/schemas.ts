@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { LANGS } from './lang';
+import { PLAN_MAX_DAYS } from './api';
 import type * as Api from './api';
 
 // Схемы запросов API для проверки на сервере. Отдельный вход @chekmayman/core/schemas, чтобы zod
 // не попадал в сборку Mini App.
 
-/** Самая ранняя допустимая дата отказа: 20 лет назад. Будущее не принимаем: счётчик идёт от отказа. */
+/** Самая ранняя допустимая дата отказа: 20 лет назад. Самая поздняя: запланированный отказ через PLAN_MAX_DAYS. */
 const MAX_PAST_MS = 20 * 365.25 * 86_400_000;
 /** Небольшой запас на расхождение часов телефона и сервера. */
 const CLOCK_SKEW_MS = 5 * 60_000;
@@ -13,7 +14,7 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 export const HabitInput = z.object({
   quitAt: z.iso.datetime({ offset: true }).refine((s) => {
     const t = Date.parse(s);
-    return t <= Date.now() + CLOCK_SKEW_MS && t >= Date.now() - MAX_PAST_MS;
+    return t <= Date.now() + PLAN_MAX_DAYS * 86_400_000 + CLOCK_SKEW_MS && t >= Date.now() - MAX_PAST_MS;
   }, 'quitAt вне допустимого диапазона'),
   perDay: z.int().min(1).max(100),
   packPrice: z.int().min(1000).max(1_000_000),

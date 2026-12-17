@@ -104,7 +104,7 @@ describe('API', () => {
     for (const consent of [{ health: false, transfer: true, adult: true }, { health: true, transfer: true }, {}]) {
       expect((await call('POST', '/onboarding', { ...onboarding, consent }, token)).status).toBe(400);
     }
-    const bad = [{ perDay: 0 }, { perDay: 2.5 }, { packPrice: 10 }, { packSize: 0 }, { years: -1 }, { years: 1.3 }, { quitAt: 'вчера' }, { quitAt: new Date(Date.now() + 86_400_000).toISOString() }];
+    const bad = [{ perDay: 0 }, { perDay: 2.5 }, { packPrice: 10 }, { packSize: 0 }, { years: -1 }, { years: 1.3 }, { quitAt: 'вчера' }, { quitAt: new Date(Date.now() + 31 * 86_400_000).toISOString() }];
     for (const b of bad) expect((await call('POST', '/onboarding', { ...onboarding, habit: { ...habit, ...b } }, token)).status).toBe(400);
     expect((await call('POST', '/onboarding', { ...onboarding, lang: 'en' }, token)).status).toBe(400);
     expect((await db.query('select count(*)::int as n from users')).rows[0].n).toBe(0);
@@ -125,7 +125,7 @@ describe('API', () => {
     await call('POST', '/onboarding', onboarding, a.token);
     await call('POST', '/onboarding', onboarding, b.token);
     expect((await call('DELETE', '/me', undefined, a.token)).status).toBe(204);
-    expect(((await (await call('GET', '/me', undefined, a.token)).json()) as any)).toEqual({ user: null, habit: null, streaks: { pastMs: 0, bestMs: 0, count: 0, lastAt: null } });
+    expect(((await (await call('GET', '/me', undefined, a.token)).json()) as any)).toEqual({ user: null, habit: null, streaks: { pastMs: 0, bestMs: 0, count: 0, lastAt: null, longFrom: null } });
     expect((await db.query('select count(*)::int as n from habits')).rows[0].n).toBe(1);
     expect(((await (await call('GET', '/me', undefined, b.token)).json()) as any).habit).toEqual(habit);
   });
@@ -207,6 +207,31 @@ describe('API', () => {
     await call('POST', '/lapse', { kind: 'slip' }, token);
     await call('DELETE', '/me', undefined, token);
     expect((await db.query('select count(*)::int as n from lapses')).rows[0].n).toBe(0);
+  });
+
+  it('длинные этапы после «одной-двух» идут от первой даты, после «снова курю» нет', async () => {
+    const { token } = await login();
+    await call('POST', '/onboarding', onboarding, token);
+    const one = (await (await call('POST', '/lapse', { kind: 'slip' }, token)).json()) as any;
+    expect(one.streaks.longFrom).toBe(habit.quitAt);
+    await ago(42, 5 * DAY);
+    const two = (await (await call('POST', '/lapse', { kind: 'slip' }, token)).json()) as any;
+    expect(Date.parse(two.streaks.longFrom)).toBe(Date.parse(habit.quitAt) - 5 * DAY);
+    const three = (await (await call('POST', '/lapse', { kind: 'relapse' }, token)).json()) as any;
+    expect(three.streaks.longFrom).toBeNull();
+  });
+
+  it('запланированный отказ: дата до 30 дней вперёд, срыва до неё не бывает', async () => {
+    const { token } = await login();
+    const planned = { ...habit, quitAt: new Date(Date.now() + 3 * DAY).toISOString() };
+    const res = await call('POST', '/onboarding', { ...onboarding, habit: planned }, token);
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as any).habit.quitAt).toBe(planned.quitAt);
+    expect((await call('POST', '/lapse', { kind: 'slip' }, token)).status).toBe(409);
+    // Перенести дату можно, в том числе на «сейчас».
+    const now = { ...habit, quitAt: new Date().toISOString() };
+    expect((await call('PUT', '/habit', now, token)).status).toBe(200);
+    expect((await call('POST', '/lapse', { kind: 'slip' }, token)).status).toBe(201);
   });
 
   it('ссылка на чат сообщества приходит при входе, если задана', async () => {

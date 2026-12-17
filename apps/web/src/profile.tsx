@@ -42,6 +42,7 @@ export const Profile = () => {
   const p = t.profile;
   const lang = useLang();
   const { habit, quitAt, reasons } = useApp();
+  const now = useNow(60_000);
   const [error, setError] = useState(false);
 
   const pickLang = async (l: typeof lang) => {
@@ -70,7 +71,7 @@ export const Profile = () => {
         <>
           <SectionHead first action={<HeadLink onClick={() => go('profile-edit')}>{p.edit}</HeadLink>}>{p.habit}</SectionHead>
           <Card className="px-5 py-1">
-            <Row first k={quitAt ? p.quitAt : p.counter} v={quitAt ? `${dayMonthText(quitAt, lang)}, ${timeText(quitAt)}` : p.paused} />
+            <Row first k={!quitAt ? p.counter : quitAt.getTime() > now.getTime() ? p.plannedAt : p.quitAt} v={quitAt ? `${dayMonthText(quitAt, lang)}, ${timeText(quitAt)}` : p.paused} />
             <Row k={p.perDay} v={`${habit.perDay} ${t.units.ta}`} />
             <Row k={p.price} v={`${fmt(habit.packPrice)} ${t.units.som}`} />
             <Row k={p.pack} v={`${habit.packSize} ${t.units.ta}`} />

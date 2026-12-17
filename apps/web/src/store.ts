@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { NO_STREAKS, PER_CIG, isLang, langFromTelegram, type Habit, type HabitUpdate, type Lang, type LapseKind, type MeDTO, type OnboardingInput, type Streaks } from '@chekmayman/core';
-import { HABIT, NOW, QUIT_AT, demoStreaks } from './data';
+import { HABIT, NOW, PLANNED_AT, QUIT_AT, demoStreaks } from './data';
 import { setLang } from './i18n';
 import { MAX_REASONS, REASONS_KEY, REASON_LEN, addCraving, cloudStore, cravingKey, parseCravings, parseReasons, removeCraving } from './cloud';
 
@@ -45,7 +45,7 @@ let state: State =
         mode: 'demo',
         habit: HABIT,
         // ?fresh=1: новая серия три минуты назад, сразу после срыва.
-        quitAt: demoPaused ? null : params.get('fresh') === '1' ? new Date(NOW.getTime() - 180_000) : QUIT_AT,
+        quitAt: demoPaused ? null : params.get('planned') === '1' ? PLANNED_AT : params.get('fresh') === '1' ? new Date(NOW.getTime() - 180_000) : QUIT_AT,
         streaks: demoPaused || params.get('history') === '1' ? demoStreaks : NO_STREAKS,
         cravings: Number(params.get('cravings') ?? 0),
         chatUrl: 'https://t.me/',
@@ -141,13 +141,19 @@ export const saveLang = async (lang: Lang) => {
 // ---------- Срыв ----------
 
 /** Срыв: прошлая серия уходит в историю, счётчик заново (slip) или на паузу (relapse). */
+// Демо: состояние до срыва, чтобы «Отменить» вернуло его целиком.
+let beforeLapse: Pick<State, 'quitAt' | 'streaks'> | null = null;
+
 export const reportLapse = async (kind: LapseKind) => {
   if (MODE === 'live') apply(await request('POST', '/lapse', { kind }));
   else {
     const now = NOW;
+    beforeLapse = { quitAt: state.quitAt, streaks: state.streaks };
     const cur = state.quitAt ? Math.max(0, now.getTime() - state.quitAt.getTime()) : 0;
     const s = state.streaks;
-    set({ streaks: { pastMs: s.pastMs + cur, bestMs: Math.max(s.bestMs, cur), count: s.count + 1, lastAt: now.toISOString() }, quitAt: kind === 'slip' ? now : null });
+    // Как на сервере, но без порога частых срывов: демо его не показывает.
+    const longFrom = kind === 'slip' ? (s.longFrom ?? state.quitAt?.toISOString() ?? null) : null;
+    set({ streaks: { pastMs: s.pastMs + cur, bestMs: Math.max(s.bestMs, cur), count: s.count + 1, lastAt: now.toISOString(), longFrom }, quitAt: kind === 'slip' ? now : null });
   }
   set({ lapse: { kind } });
   // Мягкий толчок, а не вибрация ошибки: срыв не провинность.
@@ -157,7 +163,7 @@ export const reportLapse = async (kind: LapseKind) => {
 /** Отмена срыва, нажатого по ошибке. Сервер принимает её в первые 15 минут. */
 export const undoLapse = async () => {
   if (MODE === 'live') apply(await request('DELETE', '/lapse'));
-  else set({ quitAt: QUIT_AT, streaks: NO_STREAKS });
+  else set(beforeLapse ?? { quitAt: QUIT_AT, streaks: NO_STREAKS });
   set({ lapse: null });
 };
 

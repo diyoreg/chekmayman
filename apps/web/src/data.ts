@@ -5,9 +5,12 @@ export const QUIT_AT = new Date('2026-11-25T18:00:00+05:00');
 export const NOW = new Date(QUIT_AT.getTime() + ((21 * 24 + 4) * 60 + 12) * 60_000 + 37_000);
 export const HABIT: Habit = { perDay: 20, packPrice: 15000, packSize: 20, years: 2, ...PER_CIG };
 
-// Прошлые попытки демо-пользователя (?history=1, ?paused=1): 34 дня без сигарет до срыва 20 ноября, ещё 9 дней раньше.
+// Прошлые попытки демо-пользователя (?history=1, ?paused=1): бросил 12 октября, через 34 дня «одна-две»,
+// ещё через 10 дней снова, 25 ноября. Длинные этапы идут с 12 октября, короткие с 25 ноября.
 const DAY = 86_400_000;
-export const demoStreaks: Streaks = { pastMs: 43 * DAY, bestMs: 34 * DAY, count: 2, lastAt: '2026-11-20T15:00:00.000Z' };
+export const demoStreaks: Streaks = { pastMs: 44 * DAY, bestMs: 34 * DAY, count: 2, lastAt: QUIT_AT.toISOString(), longFrom: '2026-10-12T13:00:00.000Z' };
+/** ?planned=1: отказ запланирован на 19 декабря, 9:00. */
+export const PLANNED_AT = new Date('2026-12-19T09:00:00+05:00');
 
 // Рейтинг сообщества появится в v0.2, пока демо.
 export const RECORDS = [
