@@ -28,6 +28,26 @@ export const dayMonthText = (d: Date, lang: Lang, timeZone?: string) => {
   return lang === 'uz' ? `${day}-${m}` : `${day}${NBSP}${m}`;
 };
 
+/**
+ * Дата с годом, если он не текущий: «2027-yil 12-oktabr», «2027 йил 12 октябрь», «12 октября 2027».
+ * Этапы на годы вперёд без года читались бы как один и тот же день.
+ */
+export const dateText = (d: Date, lang: Lang, now: Date, timeZone?: string) => {
+  const { year, day, month } = dateParts(d, timeZone);
+  if (year === dateParts(now, timeZone).year) return dayMonthText(d, lang, timeZone);
+  const m = MONTHS[lang][month - 1];
+  if (lang === 'uz') return `${year}-yil ${day}-${m}`;
+  if (lang === 'uz-Cyrl') return `${year}${NBSP}йил ${day}${NBSP}${m}`;
+  return `${day}${NBSP}${m} ${year}`;
+};
+
+/** Сколько календарных дней между датами в поясе устройства: с 17-го 10:00 до 19-го 09:00 это 2 дня. */
+export const calendarDays = (from: Date, to: Date, timeZone?: string) => {
+  const a = dateParts(from, timeZone);
+  const b = dateParts(to, timeZone);
+  return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000);
+};
+
 /** «18:00». */
 export const timeText = (d: Date, timeZone?: string) => {
   const { hour, minute } = dateParts(d, timeZone);

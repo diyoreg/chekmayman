@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type JSX } from 'react';
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { Article, Calc, Community, Health, Help, Home, Learn, Stages } from './screens';
 import { Onboarding } from './onboarding';
 import { Privacy, Profile, ProfileEdit } from './profile';
@@ -11,7 +11,8 @@ import { hideToast, holdToast, start, useApp, useToast } from './store';
 type ScreenId = Tab | 'calc' | 'article' | 'profile' | 'profile-edit' | 'privacy' | 'lapse' | 'lapse-done' | 'restart' | 'reasons' | 'stages';
 
 /** Экраны: вкладка в нижней панели и куда ведёт «Назад» Telegram. */
-const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: ScreenId | 'last-tab' }> = {
+/** parent: куда ведёт «Назад»; 'last-tab': последняя вкладка, 'previous': экран, с которого пришли. */
+const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: ScreenId | 'last-tab' | 'previous' }> = {
   home: { view: Home, tab: 'home' },
   calc: { view: Calc, tab: 'home', parent: 'home' },
   help: { view: Help, parent: 'last-tab' },
@@ -26,7 +27,8 @@ const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: S
   lapse: { view: Lapse, parent: 'help' },
   'lapse-done': { view: LapseDone, parent: 'home' },
   restart: { view: Restart, parent: 'home' },
-  reasons: { view: Reasons, parent: 'profile' },
+  // Причины открываются из профиля и с главного (подготовка к отказу): возвращаемся туда, откуда пришли.
+  reasons: { view: Reasons, parent: 'previous' },
 };
 
 const params = new URLSearchParams(location.search);
@@ -72,6 +74,12 @@ export default function App() {
     return p in SCREENS ? p : 'home';
   });
   const [lastTab, setLastTab] = useState<Tab>('home');
+  const previous = useRef<ScreenId>('home');
+  const current = useRef<ScreenId>(screen);
+  if (current.current !== screen) {
+    previous.current = current.current;
+    current.current = screen;
+  }
 
   useEffect(() => {
     // Тема: шапка, фон и нижняя панель Telegram красятся в цвет приложения и следят за themeChanged.
@@ -79,7 +87,11 @@ export default function App() {
     tg?.expand?.();
     initTheme();
     start();
-    const onGo = (e: Event) => setScreen((e as CustomEvent).detail);
+    // go('back'): на экран, с которого пришли.
+    const onGo = (e: Event) => {
+      const to = (e as CustomEvent).detail;
+      setScreen(to === 'back' ? previous.current : to);
+    };
     window.addEventListener('go', onGo);
     // Пункт «Настройки» в меню Telegram ведёт в профиль.
     const toProfile = () => setScreen('profile');
@@ -103,7 +115,7 @@ export default function App() {
   }, [phase]);
 
   const s = SCREENS[screen] ?? SCREENS.home;
-  const parent = s.parent === 'last-tab' ? lastTab : s.parent;
+  const parent = s.parent === 'last-tab' ? lastTab : s.parent === 'previous' ? previous.current : s.parent;
   const back = useCallback(() => parent && setScreen(parent), [parent]);
   useBackButton(phase === 'app' && parent ? back : null);
 

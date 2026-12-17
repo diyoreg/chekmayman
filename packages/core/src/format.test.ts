@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amount, dayMonthText, durationText, ruPlural, timeText, toCyrillic } from './index';
+import { amount, calendarDays, dateText, dayMonthText, durationText, ruPlural, timeText, toCyrillic } from './index';
 
 const NB = ' ';
 
@@ -48,5 +48,20 @@ describe('формат на трёх языках', () => {
     expect(durationText(8460, 'uz-Cyrl')).toBe(`5${NB}кун 21${NB}соат`);
     expect(durationText(8460, 'ru')).toBe(`5${NB}дней 21${NB}час`);
     expect(durationText(120, 'ru')).toBe(`2${NB}часа`);
+  });
+});
+
+describe('даты этапов', () => {
+  const now = new Date('2026-12-17T10:00:00+05:00');
+  const next = new Date('2027-10-12T10:00:00+05:00');
+  it('год только если он не текущий', () => {
+    expect(dateText(new Date('2026-12-20T10:00:00+05:00'), 'uz', now, 'Asia/Tashkent')).toBe('20-dekabr');
+    expect(dateText(next, 'uz', now, 'Asia/Tashkent')).toBe('2027-yil 12-oktabr');
+    expect(dateText(next, 'uz-Cyrl', now, 'Asia/Tashkent')).toBe(`2027${NB}йил 12${NB}октябрь`);
+    expect(dateText(next, 'ru', now, 'Asia/Tashkent')).toBe(`12${NB}октября 2027`);
+  });
+  it('календарные дни до запланированного отказа', () => {
+    expect(calendarDays(now, new Date('2026-12-19T09:00:00+05:00'), 'Asia/Tashkent')).toBe(2);
+    expect(calendarDays(now, new Date('2026-12-17T23:00:00+05:00'), 'Asia/Tashkent')).toBe(0);
   });
 });

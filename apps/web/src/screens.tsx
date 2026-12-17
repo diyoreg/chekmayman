@@ -16,11 +16,11 @@ import {
   UserPlus,
   Wind,
 } from '@phosphor-icons/react';
-import { STAGES, currentStage, dayMonthText, daysOf, durationText, elapsed, fmt, fmtShort, isLongStage, perYear, smokeFree, stageKey, stageProgress, streakTotals, timeText, whileSmoking, type Stage, type StageView } from '@chekmayman/core';
+import { STAGES, calendarDays, currentStage, dateText, dayMonthText, daysOf, durationText, elapsed, fmt, fmtShort, isLongStage, perYear, smokeFree, stageKey, stageProgress, streakTotals, timeText, whileSmoking, type Stage, type StageView } from '@chekmayman/core';
 import { RECORDS } from './data';
 import { useLang, useT, type Dict } from './i18n';
 import { getApp, recordCraving, saveHabit, showToast, useApp, useNow } from './store';
-import { STAGE_ICONS } from './stageIcons';
+import { LINE_ICONS, STAGE_ICONS } from './stageIcons';
 import { Bar, Card, Cover, HeadLink, IconTile, LargeTitle, LightButton, Orb, POSE_BREATH, poseProgress, PrimaryButton, Screen, SectionHead, STATIC, Switch, Tick, BottomBar } from './ui';
 
 const NB = '\u00A0';
@@ -99,10 +99,19 @@ export const Home = () => {
   const { t, lang, habit, totals, el, cur, curStage, paused, planned, history, streak, now, clock, quitAt } = useModel(1000);
   const { cravings } = useApp();
   // До запланированного отказа: сколько осталось, крупно днями, в последние сутки часами.
+  // Дни считаем календарные (с 17-го до 19-го это 2 дня, как считают люди), в последние сутки часы.
   const until = quitAt.getTime() - clock.getTime();
-  const untilDays = Math.floor(until / 86_400_000);
-  const [untilNum, untilUnit] = untilDays >= 1 ? [untilDays, t.units.days(untilDays)] : t.stage.title(Math.max(1, Math.ceil(until / 3_600_000)), 'soat').split(NB);
-  const startNow = () => saveHabit({ perDay: habit.perDay, packPrice: habit.packPrice, packSize: habit.packSize, years: habit.years, quitAt: clock.toISOString() });
+  const untilDays = calendarDays(clock, quitAt);
+  const [untilNum, untilUnit] =
+    until >= 86_400_000 && untilDays >= 1 ? [untilDays, t.units.days(untilDays)] : t.stage.title(Math.max(1, Math.ceil(until / 3_600_000)), 'soat').split(NB);
+  const { reasons } = useApp();
+  // «Начать сейчас» стирает запланированную дату: сообщение с отменой возвращает её.
+  const startNow = async () => {
+    const h = { perDay: habit.perDay, packPrice: habit.packPrice, packSize: habit.packSize, years: habit.years };
+    const was = quitAt.toISOString();
+    await saveHabit({ ...h, quitAt: clock.toISOString() });
+    showToast(t.home.started, () => saveHabit({ ...h, quitAt: was }));
+  };
   // Секунды тикают: выделяем их из готовой строки, чтобы поставить в блок постоянной ширины.
   const [, hmsHead, hmsSeconds, hmsTail] = t.home.hms(el.hours, el.minutes, el.seconds).match(/^(.*\D)(\d+)(\D*)$/)!;
   // Трёхзначный счёт дней должен оставаться внутри формы.
@@ -187,7 +196,7 @@ export const Home = () => {
             </ol>
           </Card>
           <button onClick={() => go('reasons')} className="mx-4 mt-3 flex min-h-14 w-[calc(100%-32px)] items-center gap-3 rounded-[24px] bg-[var(--c-card)] px-5 py-3 text-left active:bg-[var(--c-card-2)]">
-            <span className="flex-1 text-[17px] font-semibold">{t.home.prepReasons}</span>
+            <span className="flex-1 text-[17px] font-semibold">{reasons.length ? t.home.prepReasonsEdit : t.home.prepReasons}</span>
             <CaretRight size={18} weight="bold" color="var(--c-label2)" aria-hidden />
           </button>
         </>
@@ -197,7 +206,7 @@ export const Home = () => {
       <Card className="mt-4 p-5">
         <div className="flex items-baseline justify-between gap-3 text-[15px] text-[var(--c-label2)]">
           <span className="font-medium">{t.home.next}</span>
-          <span>{dayMonthText(cur.end, lang)}</span>
+          <span>{dateText(cur.end, lang, now)}</span>
         </div>
         <div className="mt-1 text-[28px] font-extrabold leading-8 tracking-[-0.01em]">{stageTitle(t, curStage)}</div>
         <div className="mt-1 text-[17px] leading-[23px]">{stageText(t, curStage)}</div>
@@ -458,29 +467,32 @@ const Step = ({ at, dot, children }: { at: 'first' | 'middle' | 'last'; dot: Rea
 /** Значок этапа на круглой подложке: пройден (акцент), текущий (заливка акцентом), впереди (приглушён). */
 export const StageIcon = ({ stage, state, size = 44 }: { stage: Stage; state: 'passed' | 'current' | 'upcoming'; size?: number }) => {
   const Icon = STAGE_ICONS[stageKey(stage)] ?? CheckCircle;
+  // Впереди: контур; пройден: мягкая заливка; текущий: сплошной акцент. Различимо и без цвета.
   const cls =
     state === 'current'
       ? 'bg-[var(--c-accent)] text-[var(--c-on-accent)]'
       : state === 'passed'
         ? 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
-        : 'bg-[var(--c-fill)] text-[var(--c-label2)]';
+        : 'bg-transparent text-[var(--c-label2)] ring-2 ring-inset ring-[var(--c-fill-strong)]';
   return (
     <span className={`flex shrink-0 items-center justify-center rounded-full ${cls}`} style={{ width: size, height: size }} aria-hidden>
-      <Icon size={Math.round(size * 0.5)} weight={state === 'upcoming' ? 'regular' : 'fill'} />
+      <Icon size={Math.round(size * 0.5)} weight={state === 'upcoming' ? 'regular' : LINE_ICONS.has(Icon) ? 'bold' : 'fill'} />
     </span>
   );
 };
 
 /** Строка этапа в списке: значок, название, дата справа, описание. */
-const StageRow = ({ view, state, showDate, first, children }: { view: StageView; state: 'passed' | 'current' | 'upcoming'; showDate: boolean; first?: boolean; children?: React.ReactNode }) => {
-  const { t, lang } = { t: useT(), lang: useLang() };
+const StageRow = ({ view, state, now, first, children }: { view: StageView; state: 'passed' | 'current' | 'upcoming'; now: Date | null; first?: boolean; children?: React.ReactNode }) => {
+  const t = useT();
+  const lang = useLang();
+  const showDate = !!now;
   return (
-    <li className={`flex gap-4 py-4 ${first ? '' : 'border-t-2 border-[var(--c-bg)]'}`}>
+    <li data-current={state === 'current' ? '' : undefined} className={`flex gap-4 py-4 ${first ? '' : 'border-t-2 border-[var(--c-bg)]'}`}>
       <StageIcon stage={view.stage} state={state} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className={`text-[17px] font-bold leading-[23px] ${state === 'upcoming' ? '' : ''}`}>{stageTitle(t, view.stage)}</span>
-          {showDate && <span className="shrink-0 text-[15px] text-[var(--c-label2)]">{dayMonthText(view.end, lang)}</span>}
+          <span className="text-[17px] font-bold leading-[23px]">{stageTitle(t, view.stage)}</span>
+          {showDate && <span className="shrink-0 text-[15px] text-[var(--c-label2)]">{dateText(view.end, lang, now)}</span>}
         </span>
         <span className="sr-only">{state === 'passed' ? t.stages.passed : state === 'current' ? t.stages.current : t.stages.upcoming}</span>
         <span className="mt-0.5 block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, view.stage)}</span>
@@ -507,6 +519,9 @@ const reachedInBest = (bestMs: number) => currentStage(STAGES, new Date(0), new 
 export const Health = () => {
   const { t, lang, quitAt, cur, curStage, paused, planned, longFrom, streak, now } = useModel(60_000);
   if (paused || planned) {
+    // До запланированного отказа: что принесут первые сутки и дни, с часом или датой.
+    const first = planned ? [0, 3, 5, 7].map((i) => cur.views[i]) : [];
+    const sameDay = (d: Date) => dayMonthText(d, lang) === dayMonthText(quitAt, lang);
     const reached = paused ? reachedInBest(streak.bestMs) : 0;
     const before = STAGES.slice(0, reached).filter((s) => stageText(t, s)).reverse().slice(0, 4);
     return (
@@ -526,9 +541,25 @@ export const Health = () => {
             <Card className="px-5 py-1">
               <ol>
                 {before.map((s, i) => (
-                  <StageRow key={stageKey(s)} first={i === 0} view={{ stage: s, index: 0, from: quitAt, end: quitAt, passed: true }} state="passed" showDate={false} />
+                  <StageRow key={stageKey(s)} first={i === 0} view={{ stage: s, index: 0, from: quitAt, end: quitAt, passed: true }} state="passed" now={null} />
                 ))}
               </ol>
+            </Card>
+          </>
+        )}
+        {first.length > 0 && (
+          <>
+            <SectionHead>{t.health.upcoming}</SectionHead>
+            <Card className="px-5 py-3">
+              {first.map((v, i) => (
+                <Step key={stageKey(v.stage)} at={i === 0 ? 'first' : i === first.length - 1 ? 'last' : 'middle'} dot={<span className="relative mt-[16px] h-3 w-3 rounded-full border-2 border-[var(--c-label2)] bg-[var(--c-card)]" />}>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-[20px] font-bold leading-7">{stageTitle(t, v.stage)}</span>
+                    <span className="text-[15px] text-[var(--c-label2)]">{sameDay(v.end) ? timeText(v.end) : dateText(v.end, lang, now)}</span>
+                  </span>
+                  <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, v.stage)}</span>
+                </Step>
+              ))}
             </Card>
           </>
         )}
@@ -571,7 +602,7 @@ export const Health = () => {
         <Step at={next.length ? 'first' : 'last'} dot={<span className="relative mt-[17px] h-3 w-3 rounded-full bg-[var(--c-accent)]" />}>
           <span className="flex items-baseline justify-between gap-2">
             <span className="text-[28px] font-extrabold leading-8">{stageTitle(t, curStage)}</span>
-            <span className="text-[15px] text-[var(--c-label2)]">{dayMonthText(cur.end, lang)}</span>
+            <span className="text-[15px] text-[var(--c-label2)]">{dateText(cur.end, lang, now)}</span>
           </span>
           <span className="mt-1 block text-[17px] leading-[23px]">{stageText(t, curStage)}</span>
           <Bar value={cur.fraction} className="mt-3" />
@@ -581,26 +612,26 @@ export const Health = () => {
           <Step key={stageKey(v.stage)} at={i === next.length - 1 ? 'last' : 'middle'} dot={<span className="relative mt-[16px] h-3 w-3 rounded-full border-2 border-[var(--c-label2)] bg-[var(--c-card)]" />}>
             <span className="flex items-baseline justify-between gap-2">
               <span className="text-[20px] font-bold leading-7">{stageTitle(t, v.stage)}</span>
-              <span className="text-[15px] text-[var(--c-label2)]">{dayMonthText(v.end, lang)}</span>
+              <span className="text-[15px] text-[var(--c-label2)]">{dateText(v.end, lang, now)}</span>
             </span>
             <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, v.stage)}</span>
           </Step>
         ))}
       </Card>
 
+      {/* Пройденные с датами: с двумя точками отсчёта порядок по дате иначе выглядел бы ошибкой. */}
       {done.length > 0 && (
         <>
           <SectionHead>{t.health.done}</SectionHead>
           <Card className="px-5 py-1">
             <ol>
               {done.map((v, i) => (
-                <StageRow key={stageKey(v.stage)} first={i === 0} view={v} state="passed" showDate={false} />
+                <StageRow key={stageKey(v.stage)} first={i === 0} view={v} state="passed" now={now} />
               ))}
             </ol>
           </Card>
         </>
       )}
-      <AllStagesLink />
     </Screen>
   );
 };
@@ -613,22 +644,30 @@ export const Health = () => {
  * На паузе пройденными отмечены этапы лучшей попытки, без дат.
  */
 export const Stages = () => {
-  const { t, cur, paused, planned, streak, now } = useModel(60_000);
+  const { t, cur, paused, planned, streak, now, quitAt, longFrom, history } = useModel(60_000);
+  // Текущий этап может быть 15-м из 24: экран открывается на нём, а не на часах из первого дня.
+  useEffect(() => {
+    requestAnimationFrame(() => document.querySelector('[data-current]')?.scrollIntoView({ block: 'center' }));
+  }, []);
   const reached = paused ? reachedInBest(streak.bestMs) : 0;
   const stateOf = (v: StageView): 'passed' | 'current' | 'upcoming' =>
     paused ? (v.index < reached ? 'passed' : 'upcoming') : v.passed ? 'passed' : v.index === cur.index && !planned ? 'current' : 'upcoming';
+  // После срывов у групп разные точки отсчёта: пишем, от какой даты считается каждая.
+  const shortNote = history ? `${t.stages.shortFrom(quitAt)} ${t.stages.shortNote}` : t.stages.shortNote;
+  const longNote = history && longFrom ? `${t.stages.longFrom(longFrom)} ${t.stages.longNote}` : t.stages.longNote;
   const group = (long: boolean, title: string, note: string) => {
     const list = cur.views.filter((v) => isLongStage(v.stage) === long);
     return (
       <>
         <SectionHead>{title}</SectionHead>
-        <p className="-mt-1 mx-5 mb-3 text-[15px] leading-5 text-[var(--c-label2)]">{note}</p>
+        {/* На паузе правила групп ни к чему: этапы не идут. */}
+        {!paused && <p className="-mt-1 mx-5 mb-3 text-[15px] leading-5 text-[var(--c-label2)]">{note}</p>}
         <Card className="px-5 py-1">
           <ol>
             {list.map((v, i) => {
               const state = stateOf(v);
               return (
-                <StageRow key={stageKey(v.stage)} first={i === 0} view={v} state={state} showDate={!paused}>
+                <StageRow key={stageKey(v.stage)} first={i === 0} view={v} state={state} now={paused ? null : now}>
                   {state === 'current' && (
                     <>
                       <Bar value={cur.fraction} className="mt-3" />
@@ -646,9 +685,9 @@ export const Stages = () => {
   return (
     <Screen title={t.stages.title}>
       <h1 className="mx-5 mt-2 text-[40px] font-extrabold leading-[44px] tracking-[-0.02em] short:text-[32px] short:leading-9">{t.stages.title}</h1>
-      <div className="h-2" />
-      {group(false, t.stages.short, t.stages.shortNote)}
-      {group(true, t.stages.long, t.stages.longNote)}
+      {paused ? <p className="mx-5 mt-2 text-[15px] leading-5 text-[var(--c-label2)]">{t.stages.pausedNote}</p> : <div className="h-2" />}
+      {group(false, t.stages.short, shortNote)}
+      {group(true, t.stages.long, longNote)}
     </Screen>
   );
 };

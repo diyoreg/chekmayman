@@ -10,17 +10,18 @@ import {
   Heart,
   Heartbeat,
   HeartHalf,
-  Lightbulb,
+  Steps,
   LinkBreak,
-  Mountains,
+  Scales,
   PersonSimpleRun,
   Pulse,
-  ShieldCheck,
+  ShieldPlus,
+  SunHorizon,
   Tooth,
   Tree,
   TrendDown,
   Trophy,
-  WaveformSlash,
+
   Waves,
   Wind,
   type Icon,
@@ -39,20 +40,23 @@ export const STAGE_ICONS: Record<string, Icon> = {
   '1kun': Heart, // риск инфаркта
   '2kun': Gauge, // угарный газ в норме
   '3kun': CigaretteSlash, // никотин вышел
-  '5kun': Mountains, // самое трудное позади
+  '5kun': SunHorizon, // рассвет: самое трудное позади
   '1hafta': Waves, // тяга волнами
   '10kun': TrendDown, // тяга слабее и реже
   '2hafta': FlowerTulip, // вкус и запах
   '3hafta': Brain, // мозг привыкает
   '1oy': LinkBreak, // физическая зависимость
-  '2oy': Lightbulb, // рецепторы в норме
+  '2oy': Scales, // рецепторы снова в равновесии
   '3oy': PersonSimpleRun, // лёгкие работают лучше
-  '6oy': WaveformSlash, // меньше кашля
+  '6oy': Steps, // лестница без одышки
   '9oy': Broom, // лёгкие очищаются
   '1yil': HeartHalf, // риск болезней сердца вдвое ниже
-  '2yil': ShieldCheck, // риск инфаркта
+  '2yil': ShieldPlus, // риск инфаркта ниже
   '3yil': Pulse, // риск инсульта
   '5yil': Tooth, // рот и горло
   '10yil': Tree, // лёгкие (бронхиальное дерево)
   '15yil': Trophy, // сердце как у некурящего
 };
+
+/** У этих значков заливка Phosphor рисует квадрат с вырезом: в залитых состояниях берём жирный контур. */
+export const LINE_ICONS = new Set<Icon>([Waves, LinkBreak, Pulse]);

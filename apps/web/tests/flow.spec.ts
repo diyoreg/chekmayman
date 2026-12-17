@@ -324,7 +324,7 @@ test('срыв «одна-две»: счётчик заново, дни и де�
 
   // Здоровье: короткие этапы заново, длинные идут от первой даты, и это написано.
   await page.getByRole('button', { name: 'Здоровье' }).click();
-  await expect(page.getByText('Длинные этапы идут с 14\u00A0декабря')).toBeVisible();
+  await expect(page.getByText('Месяцы и годы считаются с 14\u00A0декабря')).toBeVisible();
 });
 
 test('снова курю: счётчик на паузе, отмена по ошибке, затем начать заново', async ({ page }) => {
@@ -417,10 +417,16 @@ test('запланированный отказ: «Позже», обратны�
   await page.getByRole('button', { name: 'Начать' }).click();
   expect(calls.find((c) => c.path === '/onboarding')?.body.habit.quitAt).toBe('2026-12-20T04:00:00.000Z');
 
-  await expect(page.getByText('До отказа')).toBeVisible();
-  await expect(page.locator('[data-on-mesh]', { hasText: /^2$/ })).toBeVisible(); // 2 дня 18 часов: крупно 2
+  await expect(page.getByText('Бросаете через')).toBeVisible();
+  // С 17-го по 20-е: 3 календарных дня, хотя до 9:00 20-го меньше 3 суток.
+  await expect(page.locator('[data-on-mesh]', { hasText: /^3$/ })).toBeVisible();
   await expect(page.getByText('20\u00A0декабря, 09:00')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Подготовка' })).toBeVisible();
+  // Причины с главного: после сохранения обратно на главный, а не в профиль.
+  await page.getByRole('button', { name: 'Запишите, зачем вы бросаете' }).click();
+  await page.getByRole('textbox', { name: 'Причина 1' }).fill('Ради сына');
+  await next(page, 'Сохранить');
+  await expect(page.getByRole('button', { name: 'Изменить мои причины' })).toBeVisible();
   // Срыва до даты отказа не бывает.
   await page.goto('./?static=1&screen=help');
   await expect(page.getByRole('button', { name: 'Была сигарета' })).toHaveCount(0);
@@ -429,6 +435,10 @@ test('запланированный отказ: «Позже», обратны�
   await page.getByRole('button', { name: 'Начать сейчас' }).click();
   expect(calls.findLast((c) => c.path === '/habit')?.body.quitAt).toBe(NOW);
   await expect(page.getByText('Вы не курите')).toBeVisible();
+  // Нажал случайно: отмена возвращает запланированную дату.
+  await page.getByRole('status').getByRole('button', { name: 'Отменить' }).click();
+  await expect(page.getByText('Бросаете через')).toBeVisible();
+  expect(calls.findLast((c) => c.path === '/habit')?.body.quitAt).toBe('2026-12-20T04:00:00.000Z');
 });
 
 test('все этапы: 24 со значками, пройденные отмечены, открываются из «Здоровья»', async ({ page }) => {
@@ -436,7 +446,7 @@ test('все этапы: 24 со значками, пройденные отме
   await telegram(page, 'ru');
   await fakeServer(page, RETURNING);
   await page.goto('./?static=1&screen=health');
-  await page.getByRole('button', { name: 'Все этапы' }).click();
+  await page.getByRole('button', { name: 'Все', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Все этапы', level: 1 })).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveCount(24);
   // Бросил 3 дня назад: пройдены 8 этапов, от часа до трёх дней; текущий «5 дней».

@@ -141,7 +141,7 @@ const Segment = ({ on, children, onClick }: { on: boolean; children: React.React
     role="radio"
     aria-checked={on}
     onClick={onClick}
-    className={`h-11 min-w-0 flex-1 rounded-full px-1 text-[17px] font-semibold ${on ? 'bg-[var(--c-card-2)] text-[var(--c-label)] shadow-[0_1px_3px_rgba(0,0,0,0.25)]' : 'text-[var(--c-label2)]'}`}
+    className={`h-11 min-w-0 flex-1 rounded-full px-1 text-[17px] font-semibold ${on ? 'bg-[var(--c-seg-on)] text-[var(--c-label)] shadow-[0_1px_3px_rgba(0,0,0,0.25)]' : 'text-[var(--c-label2)]'}`}
   >
     {children}
   </button>
@@ -174,7 +174,7 @@ export const QuitFields = ({ value, onChange, now, allowNow = true, min = null }
   return (
     <div className="mx-4">
       {allowNow && (
-        <div role="radiogroup" className="flex gap-1 rounded-full bg-[var(--c-field)] p-1.5">
+        <div role="radiogroup" className="flex gap-1 rounded-full bg-[var(--c-seg-track)] p-1.5">
           <Segment on={value.mode === 'earlier'} onClick={() => pick('earlier')}>{o.quitEarlier}</Segment>
           <Segment on={value.mode === 'now'} onClick={() => pick('now')}>{o.quitNow}</Segment>
           <Segment on={value.mode === 'later'} onClick={() => pick('later')}>{o.quitLater}</Segment>

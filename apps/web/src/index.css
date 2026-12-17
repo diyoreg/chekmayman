@@ -33,6 +33,9 @@
   --c-toast-action: var(--c-accent);
   --c-fill: #242a27;
   --c-fill-strong: #333b37;
+  /* Переключатель «Раньше / Сейчас / Позже»: выбранный сегмент светлее дорожки, а не темнее. */
+  --c-seg-track: #242a27;
+  --c-seg-on: #3a433e;
   --c-label: #f2f5f3;
   --c-label2: #a4ada8;
   --c-accent: #3ddc84;
@@ -63,6 +66,8 @@
   --c-toast-action: #3ddc84;
   --c-fill: #e3eae4;
   --c-fill-strong: #ccd6cf;
+  --c-seg-track: #e3eae4;
+  --c-seg-on: #ffffff;
   --c-label: #0b1410;
   --c-label2: #4f5a54;
   --c-accent: #0a6e42;

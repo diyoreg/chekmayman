@@ -217,7 +217,7 @@ export const Reasons = () => {
     setError(false);
     try {
       await saveReasons(list);
-      go('profile');
+      go('back');
     } catch {
       setError(true);
       setBusy(false);
