@@ -9,6 +9,7 @@ import { Stat, useModel } from './screens';
 import { reportLapse, saveHabit, saveReasons, undoLapse, useApp, useNow } from './store';
 import { BottomBar, Card, IconTile, PrimaryButton, Screen, SectionHead } from './ui';
 
+const NB = '\u00A0';
 const go = (screen: string) => window.dispatchEvent(new CustomEvent('go', { detail: screen }));
 
 const Title = ({ children }: { children: React.ReactNode }) => (
@@ -100,13 +101,26 @@ export const LapseDone = () => {
       <Title>{kind === 'slip' ? L.doneSlip : L.doneRelapse}</Title>
       <p className="mx-5 mt-3 text-[20px] font-medium leading-[28px]">{kind === 'slip' ? L.slipText : L.relapseText}</p>
 
+      {/* Нажали по ошибке: отмена сразу под текстом, тихой строкой, без второго акцента. */}
+      {lapse && (
+        <div className="mx-5 mt-3 flex items-center justify-between gap-3">
+          <span className="text-[15px] leading-5 text-[var(--c-label2)]">{L.undoNote}</span>
+          <button onClick={undo} className="-mr-3 flex h-11 shrink-0 items-center rounded-full px-3 text-[15px] font-semibold">
+            {t.common.undo}
+          </button>
+        </div>
+      )}
+      {error && <ErrorLine>{t.common.error}</ErrorLine>}
+
       <SectionHead>{L.kept}</SectionHead>
       <div className="mx-4 grid grid-cols-2 gap-3">
-        <Stat value={`${days} ${t.units.days(days)}`} label={L.days} />
-        <Stat value={`${fmtShort(totals.money, t.units.mln)} ${t.units.som}`} label={t.home.saved} />
-        <Stat className="col-span-2" value={`${best} ${t.units.days(best)}`} label={t.calc.best} />
+        <Stat value={`${days}${NB}${t.units.days(days)}`} label={L.days} />
+        <Stat value={`${fmtShort(totals.money, t.units.mln)}${NB}${t.units.som}`} label={t.home.saved} />
+        <Stat className="col-span-2" value={`${best}${NB}${t.units.days(best)}`} label={t.home.best} />
       </div>
 
+      {/* Статья про «одну сигарету» только после одной-двух: тому, кто снова курит, она звучит упрёком. */}
+      {kind === 'slip' && (
       <button onClick={() => go('article')} className="mx-4 mt-3 flex w-[calc(100%-32px)] items-center gap-4 rounded-[24px] bg-[var(--c-card)] p-5 text-left active:bg-[var(--c-card-2)]">
         <IconTile>
           <CigaretteSlash size={22} weight="fill" aria-hidden />
@@ -117,16 +131,7 @@ export const LapseDone = () => {
         </span>
         <ArrowRight size={20} weight="bold" color="var(--c-accent)" aria-hidden />
       </button>
-
-      {lapse && (
-        <div className="mx-5 mt-6">
-          <p className="text-[15px] leading-5 text-[var(--c-label2)]">{L.undoNote}</p>
-          <button onClick={undo} className="-ml-3 mt-1 flex h-11 items-center rounded-full px-3 text-[15px] font-semibold text-[var(--c-accent)]">
-            {t.common.undo}
-          </button>
-        </div>
       )}
-      {error && <ErrorLine>{t.common.error}</ErrorLine>}
 
       <BottomBar>
         {kind === 'slip' ? (
@@ -134,12 +139,13 @@ export const LapseDone = () => {
             {t.common.next}
           </PrimaryButton>
         ) : (
+          // «Когда будете готовы» не подгоняем акцентной кнопкой: главное действие спокойное, начать сейчас тише.
           <>
-            <PrimaryButton className="w-full" onClick={() => go('restart')}>
-              {t.home.restart}
+            <PrimaryButton className="w-full" onClick={() => go('home')}>
+              {t.common.next}
             </PrimaryButton>
-            <button onClick={() => go('home')} className="mt-1 h-12 w-full rounded-full text-[17px] font-semibold">
-              {L.later}
+            <button onClick={() => go('restart')} className="mt-1 h-12 w-full rounded-full text-[17px] font-semibold">
+              {L.startNow}
             </button>
           </>
         )}
@@ -195,7 +201,7 @@ export const Restart = () => {
 // ---------- Свои причины ----------
 
 const reasonCls =
-  'h-14 w-full min-w-0 rounded-full bg-[var(--c-field)] px-5 text-[17px] font-medium text-[var(--c-label)] outline-none placeholder:text-[var(--c-label2)] focus:ring-2 focus:ring-[var(--c-accent)]';
+  'h-14 w-full min-w-0 rounded-full bg-[var(--c-field)] px-5 text-[17px] font-medium text-[var(--c-label)] outline-none placeholder:font-normal placeholder:text-[var(--c-label2)] focus:ring-2 focus:ring-[var(--c-accent)]';
 
 /** До трёх причин бросить. Показываются на экране тяги; хранятся в облаке Telegram, не у нас. */
 export const Reasons = () => {

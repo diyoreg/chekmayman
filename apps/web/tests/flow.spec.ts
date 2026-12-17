@@ -273,11 +273,11 @@ test('тяга прошла: запись в облако Telegram, счёт н�
   await expect(page.getByRole('heading', { name: 'Хочется курить' })).toBeVisible();
   // Своих причин нет: общая причина с деньгами из его цифр (20 в день по 20 000 за пачку: 608 000 в месяц).
   await expect(page.getByText('Чтобы экономить 608 000 сум в месяц')).toBeVisible();
-  // Чата сообщества ещё нет: кнопки нет, «Случился срыв» один.
+  // Чата сообщества ещё нет: кнопки нет, «Была сигарета» одна.
   await expect(page.getByRole('button', { name: 'Написать в чат' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Прошло' }).click();
-  await expect(page.getByRole('status')).toContainText('Записано в дневник');
+  await expect(page.getByRole('status')).toContainText('Справились в 1-й раз');
   await expect(page.getByText('1 раз', { exact: true })).toBeVisible();
   expect((await cloud(page)).cr_202612.split(',')).toHaveLength(1);
 
@@ -299,7 +299,7 @@ test('срыв «одна-две»: счётчик заново, дни и де�
   await telegram(page, 'ru');
   const calls = await fakeServer(page, RETURNING);
   await page.goto('./?static=1&screen=help');
-  await page.getByRole('button', { name: 'Случился срыв' }).click();
+  await page.getByRole('button', { name: 'Была сигарета' }).click();
 
   const go = page.getByRole('button', { name: 'Продолжить' });
   await expect(go).toBeDisabled(); // случайное касание ничего не записывает
@@ -307,9 +307,9 @@ test('срыв «одна-две»: счётчик заново, дни и де�
   await go.click();
   expect(calls.find((c) => c.path === '/lapse')?.body).toEqual({ kind: 'slip' });
 
-  await expect(page.getByRole('heading', { name: 'Счётчик начался заново' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Началась новая серия' })).toBeVisible();
   await expect(page.getByText('3 дня', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('60 000 сум')).toBeVisible();
+  await expect(page.getByText(/^60\s000\sсум$/)).toBeVisible();
   await page.getByRole('button', { name: /Ловушка «одной сигареты»/ }).click();
   await expect(page.getByRole('heading', { name: '«От одной ничего не будет»' })).toBeVisible();
 
@@ -317,8 +317,10 @@ test('срыв «одна-две»: счётчик заново, дни и де�
   await page.getByRole('button', { name: 'Сегодня' }).click();
   await expect(page.getByText(/^0$/).first()).toBeVisible();
   await expect(page.getByText('0 часов 0 минут')).toBeVisible();
+  await expect(page.getByText('Новая серия')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Всего' })).toBeVisible();
-  await expect(page.getByText('60 000 сум')).toBeVisible();
+  await expect(page.getByText(/^3\sдня$/)).toBeVisible();
+  await expect(page.getByText(/^60\s000\sсум$/)).toBeVisible();
 });
 
 test('снова курю: счётчик на паузе, отмена по ошибке, затем начать заново', async ({ page }) => {
@@ -328,7 +330,9 @@ test('снова курю: счётчик на паузе, отмена по о�
   await page.goto('./?static=1&screen=lapse');
   await page.getByRole('radio', { name: /Снова курю/ }).click();
   await next(page, 'Продолжить');
-  await expect(page.getByRole('heading', { name: 'Счётчик остановлен' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Счётчик на паузе' })).toBeVisible();
+  // Тому, кто снова курит, статью про «одну сигарету» не подсовываем.
+  await expect(page.getByRole('button', { name: /Ловушка/ })).toHaveCount(0);
 
   // Нажал по ошибке: отмена возвращает прежний счётчик.
   await page.getByRole('button', { name: 'Отменить' }).click();
@@ -339,20 +343,21 @@ test('снова курю: счётчик на паузе, отмена по о�
   await page.goto('./?static=1&screen=lapse');
   await page.getByRole('radio', { name: /Снова курю/ }).click();
   await next(page, 'Продолжить');
-  await next(page, 'Позже');
-  await expect(page.getByText('Счётчик остановлен')).toBeVisible();
-  await expect(page.getByText('Самая долгая серия')).toBeVisible();
+  await next(page, 'Продолжить');
+  await expect(page.getByText('Счётчик на паузе')).toBeVisible();
+  await expect(page.getByText('Ваша самая долгая серия')).toBeVisible();
   await page.getByRole('button', { name: 'Здоровье' }).click();
-  await expect(page.getByText('Этапы начнутся, когда вы снова бросите.')).toBeVisible();
-  // На паузе «Случился срыв» не предлагаем.
+  await expect(page.getByText('Этапы начнутся снова, когда будете готовы.')).toBeVisible();
+  // На паузе «Была сигарета» не предлагаем.
   await page.goto('./?static=1&screen=help');
-  await expect(page.getByRole('button', { name: 'Случился срыв' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Была сигарета' })).toHaveCount(0);
 
   await page.goto('./?static=1');
   await page.getByRole('button', { name: 'Начать заново' }).click();
   await next(page, 'Начать');
   expect(calls.findLast((c) => c.path === '/habit')?.body).toEqual({ ...HABIT, quitAt: NOW });
-  await expect(page.getByText('Вы не курите')).toBeVisible();
+  // Счётчик снова идёт, это новая серия после прошлых попыток.
+  await expect(page.getByText('Новая серия')).toBeVisible();
 });
 
 test('начать заново раньше последнего срыва нельзя', async ({ page }) => {

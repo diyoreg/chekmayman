@@ -6,7 +6,7 @@ import { Lapse, LapseDone, Reasons, Restart } from './lapse';
 import { AppTabbar, MockChrome, Pebble, PrimaryButton, Screen, ToastView, useBackButton, type Tab } from './ui';
 import { initTheme } from './theme';
 import { useT } from './i18n';
-import { hideToast, start, useApp, useToast } from './store';
+import { hideToast, holdToast, start, useApp, useToast } from './store';
 
 type ScreenId = Tab | 'calc' | 'article' | 'profile' | 'profile-edit' | 'privacy' | 'lapse' | 'lapse-done' | 'restart' | 'reasons';
 
@@ -126,6 +126,7 @@ export default function App() {
           key={toast.id}
           text={toast.text}
           aboveTabbar={!!s.tab}
+          onHold={holdToast}
           undo={toast.undo && { label: t.common.undo, run: () => (toast.undo!(), hideToast()) }}
         />
       )}

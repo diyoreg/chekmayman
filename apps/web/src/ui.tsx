@@ -326,14 +326,14 @@ export const Card = ({ children, className = '' }: { children: ReactNode; classN
 
 export const SectionHead = ({ children, action, first = false }: { children: ReactNode; action?: ReactNode; first?: boolean }) => (
   <div className={`mx-5 mb-3 ${first ? 'mt-3' : 'mt-9'} flex min-h-[28px] items-end justify-between`}>
-    <h2 className="text-[24px] font-bold leading-7 tracking-[-0.01em]">{children}</h2>
+    <h2 className="min-w-0 text-balance text-[24px] font-bold leading-7 tracking-[-0.01em]">{children}</h2>
     {action}
   </div>
 );
 
 /** Ссылка-действие справа от заголовка секции; зона нажатия 44 pt. */
 export const HeadLink = ({ children, onClick }: { children: ReactNode; onClick?: () => void }) => (
-  <button onClick={onClick} className="-mb-2.5 -mr-3 flex h-11 items-center rounded-full px-3 text-[15px] font-semibold text-[var(--c-accent)]">
+  <button onClick={onClick} className="-mb-2.5 -mr-3 flex h-11 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[15px] font-semibold text-[var(--c-accent)]">
     {children}
   </button>
 );
@@ -384,18 +384,21 @@ export const Switch = ({ checked, onChange, label }: { checked: boolean; onChang
 
 // ---------- Сообщение с отменой ----------
 
-/** Короткое сообщение над нижней панелью: что сделано и, если можно, «отменить». Само уходит через 6 с. */
-export const ToastView = ({ text, undo, aboveTabbar }: { text: string; undo?: { label: string; run: () => void }; aboveTabbar: boolean }) => (
+/** Короткое сообщение над нижней панелью: что сделано и, если можно, «отменить». Пока палец на нём, не уходит. */
+export const ToastView = ({ text, undo, aboveTabbar, onHold }: { text: string; undo?: { label: string; run: () => void }; aboveTabbar: boolean; onHold?: (held: boolean) => void }) => (
   <div
     role="status"
     aria-live="polite"
-    className="rise fixed inset-x-4 z-50 flex min-h-14 items-center gap-3 rounded-[20px] bg-[var(--c-card-2)] py-1.5 pl-5 pr-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.28)]"
+    onPointerDown={() => onHold?.(true)}
+    onPointerUp={() => onHold?.(false)}
+    onPointerCancel={() => onHold?.(false)}
+    className="rise fixed inset-x-4 z-50 flex min-h-14 items-center gap-3 rounded-[20px] bg-[var(--c-toast)] py-1.5 pl-5 pr-1.5 text-[var(--c-toast-text)] shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-[var(--c-hairline)]"
     style={{ bottom: `calc(var(--safe-bottom) + ${aboveTabbar ? 76 : 16}px)` }}
   >
-    <CheckCircle size={22} weight="fill" color="var(--c-accent)" className="shrink-0" aria-hidden />
+    <CheckCircle size={22} weight="fill" color="var(--c-toast-action)" className="shrink-0" aria-hidden />
     <span className="min-w-0 flex-1 text-[17px] font-semibold leading-[22px]">{text}</span>
     {undo && (
-      <button onClick={undo.run} className="flex h-11 shrink-0 items-center rounded-full px-4 text-[17px] font-semibold text-[var(--c-accent)]">
+      <button onClick={undo.run} className="flex h-11 shrink-0 items-center rounded-full px-4 text-[17px] font-semibold text-[var(--c-toast-action)]">
         {undo.label}
       </button>
     )}

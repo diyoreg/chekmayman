@@ -27,6 +27,10 @@
   --c-bg: #0a0c0b;
   --c-card: #151917;
   --c-card-2: #1d2220;
+  /* Сообщение с отменой: светлее карточек, чтобы отделялось от страницы. */
+  --c-toast: #333b37;
+  --c-toast-text: #f2f5f3;
+  --c-toast-action: var(--c-accent);
   --c-fill: #242a27;
   --c-fill-strong: #333b37;
   --c-label: #f2f5f3;
@@ -53,6 +57,10 @@
   --c-bg: #eef2ee;
   --c-card: #ffffff;
   --c-card-2: #f5f8f5;
+  /* В светлой теме сообщение тёмное: на белых карточках светлое читалось бы как поле ввода. */
+  --c-toast: #1b2420;
+  --c-toast-text: #ffffff;
+  --c-toast-action: #3ddc84;
   --c-fill: #e3eae4;
   --c-fill-strong: #ccd6cf;
   --c-label: #0b1410;

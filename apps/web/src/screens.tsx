@@ -19,9 +19,10 @@ import {
 import { STAGES, currentStage, dayMonthText, daysOf, durationText, elapsed, fmt, fmtShort, perYear, smokeFree, stageEnd, stageKey, streakTotals, whileSmoking, type Stage } from '@chekmayman/core';
 import { RECORDS } from './data';
 import { useLang, useT, type Dict } from './i18n';
-import { recordCraving, showToast, useApp, useNow } from './store';
+import { getApp, recordCraving, showToast, useApp, useNow } from './store';
 import { Bar, Card, Cover, HeadLink, IconTile, LargeTitle, LightButton, Orb, POSE_BREATH, poseProgress, PrimaryButton, Screen, SectionHead, STATIC, Switch, Tick, BottomBar } from './ui';
 
+const NB = '\u00A0';
 const go = (screen: string) => window.dispatchEvent(new CustomEvent('go', { detail: screen }));
 const tg = () => (window as any).Telegram?.WebApp;
 const params = new URLSearchParams(location.search);
@@ -50,6 +51,12 @@ export const useModel = (stepMs = 1000) => {
     el: elapsed(quitAt, now),
     cur, curStage: STAGES[cur.index],
   };
+};
+
+/** Сколько осталось до конца этапа: меньше суток в часах, иначе в днях («1 kun qoldi» до этапа через 50 минут вводит в заблуждение). */
+const leftText = (t: Dict, end: Date, now: Date, daysLeft: number) => {
+  const ms = end.getTime() - now.getTime();
+  return ms < 86_400_000 ? t.home.leftHours(Math.max(1, Math.ceil(ms / 3_600_000))) : t.home.left(daysLeft);
 };
 
 const stageTitle = (t: Dict, s: Stage) => t.stage.title(s.n, s.unit);
@@ -84,7 +91,7 @@ const HomeOrb = memo(({ progress, children }: { progress: number; children: Reac
 });
 
 export const Home = () => {
-  const { t, lang, totals, el, cur, curStage, paused, history, streak } = useModel(1000);
+  const { t, lang, totals, el, cur, curStage, paused, history, streak, now } = useModel(1000);
   const { cravings } = useApp();
   // Секунды тикают: выделяем их из готовой строки, чтобы поставить в блок постоянной ширины.
   const [, hmsHead, hmsSeconds, hmsTail] = t.home.hms(el.hours, el.minutes, el.seconds).match(/^(.*\D)(\d+)(\D*)$/)!;
@@ -104,21 +111,22 @@ export const Home = () => {
         {paused ? (
           // Снова курит: на форме лучшая серия и одно действие, начать заново. Без упрёка и без таймера.
           <HomeOrb progress={0}>
-            <div data-on-mesh className="text-[17px] font-medium">{t.home.paused}</div>
-            <div data-on-mesh className="mt-4 text-[15px] font-medium">{t.home.best}</div>
+            <div data-on-mesh className="text-[17px] font-medium">{t.home.best}</div>
             <div className="mt-1 flex items-baseline justify-center">
               <span data-on-mesh className="text-[72px] font-extrabold leading-[0.9] tracking-[-0.02em]">{daysOf(streak.bestMs)}</span>
               <span className="w-0 whitespace-nowrap">
                 <span data-on-mesh className="ml-2 text-[24px] font-bold">{t.units.days(daysOf(streak.bestMs))}</span>
               </span>
             </div>
+            <div data-on-mesh className="mt-3 text-[15px] font-medium">{t.home.paused}</div>
             <LightButton className="mt-6" onClick={() => go('restart')}>
               {t.home.restart}
             </LightButton>
           </HomeOrb>
         ) : (
         <HomeOrb progress={Math.round(cur.fraction * 1000)}>
-          <div data-on-mesh className="text-[17px] font-medium">{t.home.since}</div>
+          {/* После срыва: «новая серия», чтобы ноль на счётчике не читался как «всё пропало». */}
+          <div data-on-mesh className="text-[17px] font-medium">{history ? t.home.sinceLapse : t.home.since}</div>
           {/* Число стоит по оси формы, «kun» висит справа на его базовой линии и ширины не занимает. */}
           <div className="mt-1 flex items-baseline justify-center">
             <span data-on-mesh className="font-extrabold leading-[0.9] tracking-[-0.02em]" style={{ fontSize: daysSize }}>
@@ -148,20 +156,32 @@ export const Home = () => {
         </div>
         <div className="mt-1 text-[28px] font-extrabold leading-8 tracking-[-0.01em]">{stageTitle(t, curStage)}</div>
         <div className="mt-1 text-[17px] leading-[23px]">{stageText(t, curStage)}</div>
-        <div className="mt-3 text-[15px] font-semibold text-[var(--c-accent)]">{t.home.left(cur.daysLeft)}</div>
+        <div className="mt-3 text-[15px] font-semibold text-[var(--c-accent)]">{leftText(t, cur.end, now, cur.daysLeft)}</div>
       </Card>
       )}
 
       {/* После срыва здесь всё время без сигарет по всем попыткам, поэтому «Jami», а не «за это время». */}
       <SectionHead action={<HeadLink onClick={() => go('calc')}>{t.home.calc}</HeadLink>}>{history ? t.home.total : t.home.meanwhile}</SectionHead>
-      <Card className="p-5">
-        <div className="text-[28px] font-extrabold leading-8 tracking-[-0.01em]">{`${fmtShort(totals.money, t.units.mln)} ${t.units.som}`}</div>
-        <div className="mt-1 text-[15px] leading-5 text-[var(--c-label2)]">{t.home.saved}</div>
-      </Card>
-      <div className="mx-4 mt-3 grid grid-cols-2 gap-3">
-        <Stat value={t.units.cigs(totals.cigs)} label={t.home.notSmoked} />
-        <Stat value={t.units.hours(Math.floor(totals.timeMin / 60))} label={t.home.timeSaved} />
-      </div>
+      {history ? (
+        // Все дни без сигарет по всем попыткам стоят первыми: их срыв не отнял.
+        <div className="mx-4 grid grid-cols-2 gap-3">
+          <Stat value={`${daysOf(streak.totalMs)}${NB}${t.units.days(daysOf(streak.totalMs))}`} label={t.lapse.days} />
+          <Stat value={`${fmtShort(totals.money, t.units.mln)}${NB}${t.units.som}`} label={t.home.saved} />
+          <Stat value={t.units.cigs(totals.cigs)} label={t.home.notSmoked} />
+          <Stat value={t.units.hours(Math.floor(totals.timeMin / 60))} label={t.home.timeSaved} />
+        </div>
+      ) : (
+        <>
+          <Card className="p-5">
+            <div className="text-[28px] font-extrabold leading-8 tracking-[-0.01em]">{`${fmtShort(totals.money, t.units.mln)}${NB}${t.units.som}`}</div>
+            <div className="mt-1 text-[15px] leading-5 text-[var(--c-label2)]">{t.home.saved}</div>
+          </Card>
+          <div className="mx-4 mt-3 grid grid-cols-2 gap-3">
+            <Stat value={t.units.cigs(totals.cigs)} label={t.home.notSmoked} />
+            <Stat value={t.units.hours(Math.floor(totals.timeMin / 60))} label={t.home.timeSaved} />
+          </div>
+        </>
+      )}
 
       {/* Сколько раз тяга прошла: отметки «Oʻtib ketdi» из облака Telegram. */}
       {cravings > 0 && (
@@ -210,11 +230,11 @@ export const Calc = () => {
 
       <SectionHead action={<HeadLink>{C.how}</HeadLink>}>{history ? C.allDays(daysOf(streak.totalMs)) : C.inDays(el.days)}</SectionHead>
       <div className="mx-4 grid grid-cols-2 gap-3">
-        <Stat value={`${fmt(totals.money)} ${u.som}`} label={C.money} />
-        <Stat value={`${fmt(totals.cigs)} ${u.ta}`} label={C.cigs} />
+        <Stat value={`${fmt(totals.money)}${NB}${u.som}`} label={C.money} />
+        <Stat value={`${fmt(totals.cigs)}${NB}${u.ta}`} label={C.cigs} />
         <Stat value={u.hours(Math.floor(totals.timeMin / 60))} label={C.time} />
         <Stat value={`≈ ${durationText(totals.lifeMin, lang)}`} label={C.life} />
-        {history && <Stat className="col-span-2" value={`${daysOf(streak.bestMs)} ${u.days(daysOf(streak.bestMs))}`} label={C.best} />}
+        {history && <Stat className="col-span-2" value={`${daysOf(streak.bestMs)}${NB}${u.days(daysOf(streak.bestMs))}`} label={t.home.best} />}
       </div>
       <Card className="mt-3 grid grid-cols-2 gap-3 px-5 py-4 text-[17px]">
         {[
@@ -301,7 +321,7 @@ export const Help = () => {
     setBusy(true);
     const undo = await recordCraving();
     go('home');
-    showToast(t.help.recorded, undo);
+    showToast(t.help.recorded(getApp().cravings), undo);
   };
   const chat = app.chatUrl;
   const openChat = () => (tg()?.openTelegramLink ? tg().openTelegramLink(chat) : window.open(chat!, '_blank'));
@@ -312,8 +332,9 @@ export const Help = () => {
       <h1 className="mx-6 mt-1 text-center text-[24px] font-bold leading-7">{t.help.title}</h1>
       {/* Под заголовком причина самого человека, а не общая фраза. */}
       <div className="mx-8 mt-2 text-center">
-        <div className="text-[13px] font-semibold leading-[18px] text-[var(--c-label2)]">{t.help.why}</div>
-        <div className="mt-0.5 text-[17px] font-semibold leading-[23px] [overflow-wrap:anywhere]">{reasons[reason % reasons.length]}</div>
+        <div className="text-[13px] font-semibold leading-[18px] text-[var(--c-label2)]">{app.reasons.length ? t.help.why : t.help.whyDefault}</div>
+        {/* Две строки всегда: смена причины не двигает дышащую форму. */}
+        <div className="mt-0.5 line-clamp-2 min-h-[46px] text-balance text-[17px] font-semibold leading-[23px] [overflow-wrap:anywhere]">{reasons[reason % reasons.length]}</div>
       </div>
 
       <div className="mt-1" role="timer" aria-label={`${phase}, ${t.help.left(timer)}`}>
@@ -346,7 +367,7 @@ export const Help = () => {
               </button>
             )}
             {canLapse && (
-              <button onClick={() => go('lapse')} className="h-12 rounded-full text-[17px] font-semibold text-[var(--c-label2)]">
+              <button onClick={() => go('lapse')} className="h-12 rounded-full text-[17px] font-semibold">
                 {t.help.lapse}
               </button>
             )}
@@ -371,8 +392,11 @@ const Step = ({ at, dot, children }: { at: 'first' | 'middle' | 'last'; dot: Rea
 );
 
 export const Health = () => {
-  const { t, lang, quitAt, cur, curStage, paused } = useModel(60_000);
-  if (paused)
+  const { t, lang, quitAt, cur, curStage, paused, streak, now } = useModel(60_000);
+  if (paused) {
+    // Что тело успело в лучшей из попыток: это было, и это не стирается.
+    const reached = currentStage(STAGES, new Date(0), new Date(streak.bestMs)).passed;
+    const before = STAGES.slice(0, reached).filter((s) => stageText(t, s)).reverse().slice(0, 4);
     return (
       <Screen title={t.health.title}>
         <LargeTitle>{t.health.title}</LargeTitle>
@@ -382,8 +406,25 @@ export const Health = () => {
             {t.home.restart}
           </PrimaryButton>
         </Card>
+        {before.length > 0 && (
+          <>
+            <SectionHead>{t.health.before}</SectionHead>
+            <Card className="px-5 py-2">
+              {before.map((s) => (
+                <div key={stageKey(s)} className="flex items-start gap-3 py-3">
+                  <CheckCircle size={26} weight="fill" color="var(--c-label2)" className="shrink-0" aria-hidden />
+                  <span className="min-w-0">
+                    <span className="block text-[17px] font-bold">{stageTitle(t, s)}</span>
+                    <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{stageText(t, s)}</span>
+                  </span>
+                </div>
+              ))}
+            </Card>
+          </>
+        )}
       </Screen>
     );
+  }
   const next = STAGES.slice(cur.index + 1, cur.index + 4);
   const done = STAGES.slice(0, cur.passed).filter((s) => stageText(t, s)).reverse().slice(0, 3);
   return (
@@ -418,7 +459,7 @@ export const Health = () => {
           </span>
           <span className="mt-1 block text-[17px] leading-[23px]">{stageText(t, curStage)}</span>
           <Bar value={cur.fraction} className="mt-3" />
-          <span className="mt-2 block text-[15px] font-semibold text-[var(--c-accent)]">{t.home.left(cur.daysLeft)}</span>
+          <span className="mt-2 block text-[15px] font-semibold text-[var(--c-accent)]">{leftText(t, cur.end, now, cur.daysLeft)}</span>
         </Step>
         {next.map((s, i) => (
           <Step key={stageKey(s)} at={i === next.length - 1 ? 'last' : 'middle'} dot={<span className="relative mt-[16px] h-3 w-3 rounded-full border-2 border-[var(--c-label2)] bg-[var(--c-card)]" />}>

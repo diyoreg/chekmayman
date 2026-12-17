@@ -28,12 +28,13 @@ const orbClip = async (page: Page) => {
 // onb-N: шаг N первого запуска (?onboarding=1&step=N), варианты из VARIANTS, остальные через ?screen=.
 const SCREENS = [
   'home', 'onb-0', 'onb-1', 'onb-2', 'onb-3', 'calc', 'help', 'health', 'community', 'learn', 'article', 'profile', 'profile-edit', 'privacy',
-  'home-history', 'home-paused', 'health-paused', 'calc-history', 'lapse', 'lapse-done', 'lapse-done-relapse', 'restart', 'reasons', 'profile-paused',
+  'home-history', 'home-new-streak', 'home-paused', 'health-paused', 'calc-history', 'lapse', 'lapse-done', 'lapse-done-relapse', 'restart', 'reasons', 'profile-paused',
 ];
 /** Состояния после срыва: history — были срывы, paused — снова курит, kind — какой срыв только что записан. */
 const VARIANTS: Record<string, string> = {
   'home-history': 'screen=home&history=1&cravings=12',
   'home-paused': 'screen=home&paused=1&cravings=12',
+  'home-new-streak': 'screen=home&history=1&fresh=1',
   'health-paused': 'screen=health&paused=1',
   'calc-history': 'screen=calc&history=1',
   'lapse-done': 'screen=lapse-done&history=1',

@@ -44,7 +44,8 @@ let state: State =
         phase: params.get('onboarding') === '1' ? 'onboarding' : 'app',
         mode: 'demo',
         habit: HABIT,
-        quitAt: demoPaused ? null : QUIT_AT,
+        // ?fresh=1: новая серия три минуты назад, сразу после срыва.
+        quitAt: demoPaused ? null : params.get('fresh') === '1' ? new Date(NOW.getTime() - 180_000) : QUIT_AT,
         streaks: demoPaused || params.get('history') === '1' ? demoStreaks : NO_STREAKS,
         cravings: Number(params.get('cravings') ?? 0),
         chatUrl: 'https://t.me/',
@@ -149,7 +150,8 @@ export const reportLapse = async (kind: LapseKind) => {
     set({ streaks: { pastMs: s.pastMs + cur, bestMs: Math.max(s.bestMs, cur), count: s.count + 1, lastAt: now.toISOString() }, quitAt: kind === 'slip' ? now : null });
   }
   set({ lapse: { kind } });
-  haptic('warning');
+  // Мягкий толчок, а не вибрация ошибки: срыв не провинность.
+  tg()?.HapticFeedback?.impactOccurred?.('soft');
 };
 
 /** Отмена срыва, нажатого по ошибке. Сервер принимает её в первые 15 минут. */
@@ -203,7 +205,7 @@ export const saveReasons = async (list: string[]) => {
   set({ reasons });
 };
 
-const haptic = (type: 'success' | 'warning') => tg()?.HapticFeedback?.notificationOccurred?.(type);
+const haptic = (type: 'success') => tg()?.HapticFeedback?.notificationOccurred?.(type);
 
 // ---------- Всплывающее сообщение с отменой ----------
 
@@ -215,7 +217,12 @@ export const showToast = (text: string, undo?: () => void) => {
   toast = { text, undo, id: Date.now() };
   toastSubs.forEach((f) => f());
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, 6000);
+  toastTimer = setTimeout(hideToast, 8000);
+};
+/** Пока палец на сообщении, оно не уходит; после отпускания ещё 4 секунды. */
+export const holdToast = (held: boolean) => {
+  clearTimeout(toastTimer);
+  if (!held && toast) toastTimer = setTimeout(hideToast, 4000);
 };
 export const hideToast = () => {
   toast = null;
