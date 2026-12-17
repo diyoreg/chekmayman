@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
-import type { MeDTO } from '@chekmayman/core';
-import { HabitInput, OnboardingInput, ProfilePatch } from '@chekmayman/core/schemas';
+import { LAPSE_UNDO_MIN, type MeDTO } from '@chekmayman/core';
+import { HabitUpdate, LapseInput, OnboardingInput, ProfilePatch } from '@chekmayman/core/schemas';
 import type { z } from 'zod';
 import type { Db } from './db';
 import { issueSession, readSession, sessionKey, verifyInitData } from './auth';
@@ -9,21 +9,34 @@ type Env = { Variables: { uid: number } };
 
 const userRow = (r: any): MeDTO['user'] => (r ? { lang: r.lang, createdAt: new Date(r.created_at).toISOString() } : null);
 const habitRow = (r: any): MeDTO['habit'] =>
-  r ? { quitAt: new Date(r.quit_at).toISOString(), perDay: r.per_day, packPrice: r.pack_price, packSize: r.pack_size, years: r.years } : null;
+  r ? { quitAt: r.quit_at === null ? null : new Date(r.quit_at).toISOString(), perDay: r.per_day, packPrice: r.pack_price, packSize: r.pack_size, years: r.years } : null;
+
+// Длительность серии, закрытой срывом, мс. Дата отказа могла быть чуть впереди (часы телефона): не в минус.
+const STREAK_MS = "greatest(0, extract(epoch from (at - streak_from)) * 1000)";
 
 const loadMe = async (db: Db, uid: number): Promise<MeDTO> => {
-  const [u, h] = await Promise.all([
+  const [u, h, l] = await Promise.all([
     db.query('select lang, created_at from users where id = $1', [uid]),
     db.query("select * from habits where user_id = $1 and kind = 'cigarettes'", [uid]),
+    db.query(
+      `select count(*)::int as count, coalesce(sum(${STREAK_MS}), 0)::float8 as past, coalesce(max(${STREAK_MS}), 0)::float8 as best,
+         max(at) as last from lapses where user_id = $1`,
+      [uid],
+    ),
   ]);
-  return { user: userRow(u.rows[0]), habit: habitRow(h.rows[0]) };
+  const s = l.rows[0];
+  return {
+    user: userRow(u.rows[0]),
+    habit: habitRow(h.rows[0]),
+    streaks: { pastMs: Math.round(s.past), bestMs: Math.round(s.best), count: s.count, lastAt: s.last ? new Date(s.last).toISOString() : null },
+  };
 };
 
 /**
  * API Mini App. Вход: initData Telegram → токен сессии. Пока человек не прошёл первый запуск с согласием,
  * в базе о нём ничего нет: /auth только проверяет подпись.
  */
-export const createApi = ({ db, botToken, diag = false }: { db: Db; botToken: string; diag?: boolean }) => {
+export const createApi = ({ db, botToken, diag = false, chatUrl = null }: { db: Db; botToken: string; diag?: boolean; chatUrl?: string | null }) => {
   const key = sessionKey(botToken);
   const api = new Hono<Env>();
 
@@ -38,7 +51,7 @@ export const createApi = ({ db, botToken, diag = false }: { db: Db; botToken: st
     const tg = typeof body?.initData === 'string' ? verifyInitData(body.initData, botToken) : null;
     if (!tg) return c.json({ error: 'bad_init_data' }, 401);
     await db.query('update users set seen_at = now() where id = $1', [tg.id]);
-    return c.json({ token: issueSession(tg.id, key), ...(await loadMe(db, tg.id)), ...(diag ? { diag: true } : {}) });
+    return c.json({ token: issueSession(tg.id, key), ...(await loadMe(db, tg.id)), chatUrl, ...(diag ? { diag: true } : {}) });
   });
 
   api.use('*', async (c, next) => {
@@ -92,19 +105,69 @@ export const createApi = ({ db, botToken, diag = false }: { db: Db; botToken: st
     return c.json(await loadMe(db, c.get('uid')));
   });
 
+  /**
+   * Вводные калькулятора и дата отказа. Дата не раньше последнего срыва: прошлые серии уже посчитаны.
+   * Пустая дата (пауза) только если счётчик уже стоит: поставить паузу можно лишь срывом.
+   */
   api.put('/habit', async (c) => {
-    const h = await parse(c, HabitInput);
+    const h = await parse(c, HabitUpdate);
     if (!h) return c.json({ error: 'invalid' }, 400);
-    const r = await db.query(
+    const uid = c.get('uid');
+    const cur = (await db.query("select quit_at from habits where user_id = $1 and kind = 'cigarettes'", [uid])).rows[0];
+    if (!cur) return c.json({ error: 'no_habit' }, 404);
+    if (h.quitAt === null && cur.quit_at !== null) return c.json({ error: 'invalid' }, 400);
+    if (h.quitAt !== null) {
+      const last = (await db.query('select max(at) as at from lapses where user_id = $1', [uid])).rows[0].at;
+      if (last && Date.parse(h.quitAt) < new Date(last).getTime()) return c.json({ error: 'before_lapse' }, 400);
+    }
+    await db.query(
       `update habits set quit_at = $2, per_day = $3, pack_price = $4, pack_size = $5, years = $6, updated_at = now()
        where user_id = $1 and kind = 'cigarettes'`,
-      [c.get('uid'), h.quitAt, h.perDay, h.packPrice, h.packSize, h.years],
+      [uid, h.quitAt, h.perDay, h.packPrice, h.packSize, h.years],
     );
-    if (!(r as any).rowCount && !(r as any).affectedRows) return c.json({ error: 'no_habit' }, 404);
-    return c.json(await loadMe(db, c.get('uid')));
+    return c.json(await loadMe(db, uid));
   });
 
-  /** Удалить все данные человека. Привычки уходят каскадом. */
+  /**
+   * Срыв. Серия до этой минуты уходит в историю (дни и деньги остаются), счётчик идёт заново
+   * (одна-две сигареты) или встаёт на паузу (снова курит).
+   */
+  api.post('/lapse', async (c) => {
+    const input = await parse(c, LapseInput);
+    if (!input) return c.json({ error: 'invalid' }, 400);
+    const uid = c.get('uid');
+    const done = await db.tx(async (q) => {
+      const h = (await q("select quit_at from habits where user_id = $1 and kind = 'cigarettes' for update", [uid])).rows[0];
+      if (!h || h.quit_at === null) return false;
+      const at = (await q('insert into lapses (user_id, kind, streak_from) values ($1, $2, $3) returning at', [uid, input.kind, h.quit_at])).rows[0].at;
+      await q("update habits set quit_at = $2, updated_at = now() where user_id = $1 and kind = 'cigarettes'", [uid, input.kind === 'slip' ? at : null]);
+      return true;
+    });
+    if (!done) return c.json({ error: 'not_counting' }, 409);
+    return c.json(await loadMe(db, uid), 201);
+  });
+
+  /** Отмена последнего срыва, если нажали по ошибке: в первые минуты после него. */
+  api.delete('/lapse', async (c) => {
+    const uid = c.get('uid');
+    const done = await db.tx(async (q) => {
+      const l = (
+        await q(
+          `select id, streak_from, created_at > now() - make_interval(mins => $2) as fresh
+           from lapses where user_id = $1 order by id desc limit 1 for update`,
+          [uid, LAPSE_UNDO_MIN],
+        )
+      ).rows[0];
+      if (!l?.fresh) return false;
+      await q("update habits set quit_at = $2, updated_at = now() where user_id = $1 and kind = 'cigarettes'", [uid, l.streak_from]);
+      await q('delete from lapses where id = $1', [l.id]);
+      return true;
+    });
+    if (!done) return c.json({ error: 'too_late' }, 409);
+    return c.json(await loadMe(db, uid));
+  });
+
+  /** Удалить все данные человека. Привычки и срывы уходят каскадом. */
   api.delete('/me', async (c) => {
     await db.query('delete from users where id = $1', [c.get('uid')]);
     return c.body(null, 204);

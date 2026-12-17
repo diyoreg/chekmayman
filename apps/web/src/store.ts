@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { PER_CIG, isLang, langFromTelegram, type Habit, type HabitInput, type Lang, type MeDTO, type OnboardingInput } from '@chekmayman/core';
-import { HABIT, NOW, QUIT_AT } from './data';
+import { NO_STREAKS, PER_CIG, isLang, langFromTelegram, type Habit, type HabitUpdate, type Lang, type LapseKind, type MeDTO, type OnboardingInput, type Streaks } from '@chekmayman/core';
+import { HABIT, NOW, QUIT_AT, demoStreaks } from './data';
 import { setLang } from './i18n';
+import { MAX_REASONS, REASONS_KEY, REASON_LEN, addCraving, cloudStore, cravingKey, parseCravings, parseReasons, removeCraving } from './cloud';
 
 /*
  * Состояние приложения. Два режима:
@@ -11,17 +12,45 @@ import { setLang } from './i18n';
  */
 
 export type Phase = 'loading' | 'error' | 'onboarding' | 'app';
-export type State = { phase: Phase; mode: 'demo' | 'live'; habit: Habit | null; quitAt: Date | null };
+/**
+ * quitAt: начало текущей серии без сигарет; null в фазе app означает паузу (человек снова курит).
+ * streaks: прошлые серии, закрытые срывами. cravings: сколько раз человек переждал тягу (из облака Telegram).
+ */
+export type State = {
+  phase: Phase;
+  mode: 'demo' | 'live';
+  habit: Habit | null;
+  quitAt: Date | null;
+  streaks: Streaks;
+  cravings: number;
+  reasons: string[];
+  chatUrl: string | null;
+  /** Срыв, только что записанный в этой сессии: для экрана после срыва и отмены по ошибке. */
+  lapse: { kind: LapseKind } | null;
+};
 
 const params = new URLSearchParams(location.search);
 const tg = () => (window as any).Telegram?.WebApp;
 const initData: string = tg()?.initData ?? '';
 export const MODE: State['mode'] = initData && params.get('demo') !== '1' ? 'live' : 'demo';
 
+// Демо: ?paused=1 снова курит, ?history=1 с прошлыми срывами, ?kind=relapse для экрана после срыва.
+const demoPaused = params.get('paused') === '1';
+const base = { streaks: NO_STREAKS, cravings: 0, reasons: [], chatUrl: null, lapse: null };
 let state: State =
   MODE === 'demo'
-    ? { phase: params.get('onboarding') === '1' ? 'onboarding' : 'app', mode: 'demo', habit: HABIT, quitAt: QUIT_AT }
-    : { phase: 'loading', mode: 'live', habit: null, quitAt: null };
+    ? {
+        ...base,
+        phase: params.get('onboarding') === '1' ? 'onboarding' : 'app',
+        mode: 'demo',
+        habit: HABIT,
+        quitAt: demoPaused ? null : QUIT_AT,
+        streaks: demoPaused || params.get('history') === '1' ? demoStreaks : NO_STREAKS,
+        cravings: Number(params.get('cravings') ?? 0),
+        chatUrl: 'https://t.me/',
+        lapse: { kind: params.get('kind') === 'relapse' ? 'relapse' : 'slip' },
+      }
+    : { ...base, phase: 'loading', mode: 'live', habit: null, quitAt: null };
 const subs = new Set<() => void>();
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -57,16 +86,18 @@ const request = async (method: string, path: string, body?: unknown, retry = tru
 const apply = (me: MeDTO) => {
   if (me.user) setLang(me.user.lang);
   const h = me.habit;
+  const streaks = me.streaks ?? NO_STREAKS;
   set(
     h
-      ? { phase: 'app', habit: { perDay: h.perDay, packPrice: h.packPrice, packSize: h.packSize, years: h.years, ...PER_CIG }, quitAt: new Date(h.quitAt) }
-      : { phase: 'onboarding', habit: null, quitAt: null },
+      ? { phase: 'app', habit: { perDay: h.perDay, packPrice: h.packPrice, packSize: h.packSize, years: h.years, ...PER_CIG }, quitAt: h.quitAt ? new Date(h.quitAt) : null, streaks }
+      : { phase: 'onboarding', habit: null, quitAt: null, streaks },
   );
 };
 
 const auth = async () => {
   const me = await request('POST', '/auth', { initData }, false);
   token = me.token;
+  set({ chatUrl: me.chatUrl ?? null });
   if (me.diag) setTimeout(sendDiag, 4000);
   return me as MeDTO;
 };
@@ -79,12 +110,14 @@ export const start = async () => {
     apply(await auth());
   } catch {
     set({ phase: 'error' });
+    return;
   }
+  loadCloud();
 };
 
-const demoHabit = (h: HabitInput): Pick<State, 'habit' | 'quitAt'> => ({
+const demoHabit = (h: HabitUpdate): Pick<State, 'habit' | 'quitAt'> => ({
   habit: { perDay: h.perDay, packPrice: h.packPrice, packSize: h.packSize, years: h.years, ...PER_CIG },
-  quitAt: new Date(h.quitAt),
+  quitAt: h.quitAt ? new Date(h.quitAt) : null,
 });
 
 export const completeOnboarding = async (input: OnboardingInput) => {
@@ -93,7 +126,8 @@ export const completeOnboarding = async (input: OnboardingInput) => {
   apply(await request('POST', '/onboarding', input));
 };
 
-export const saveHabit = async (h: HabitInput) => {
+/** Вводные и дата отказа. quitAt null: оставить паузу. С датой после паузы: начать заново. */
+export const saveHabit = async (h: HabitUpdate) => {
   if (MODE === 'demo') return set(demoHabit(h));
   apply(await request('PUT', '/habit', h));
 };
@@ -103,10 +137,102 @@ export const saveLang = async (lang: Lang) => {
   if (MODE === 'live') await request('PATCH', '/me', { lang });
 };
 
-/** Удалить все данные и вернуться к первому запуску. */
+// ---------- Срыв ----------
+
+/** Срыв: прошлая серия уходит в историю, счётчик заново (slip) или на паузу (relapse). */
+export const reportLapse = async (kind: LapseKind) => {
+  if (MODE === 'live') apply(await request('POST', '/lapse', { kind }));
+  else {
+    const now = NOW;
+    const cur = state.quitAt ? Math.max(0, now.getTime() - state.quitAt.getTime()) : 0;
+    const s = state.streaks;
+    set({ streaks: { pastMs: s.pastMs + cur, bestMs: Math.max(s.bestMs, cur), count: s.count + 1, lastAt: now.toISOString() }, quitAt: kind === 'slip' ? now : null });
+  }
+  set({ lapse: { kind } });
+  haptic('warning');
+};
+
+/** Отмена срыва, нажатого по ошибке. Сервер принимает её в первые 15 минут. */
+export const undoLapse = async () => {
+  if (MODE === 'live') apply(await request('DELETE', '/lapse'));
+  else set({ quitAt: QUIT_AT, streaks: NO_STREAKS });
+  set({ lapse: null });
+};
+
+// ---------- Облако Telegram: причины и записи о тяге ----------
+
+const cloud = cloudStore(MODE === 'demo');
+
+/** Причины и счёт тяги подгружаются после входа и экран не держат: без них всё работает. */
+const loadCloud = async () => {
+  try {
+    const keys = await cloud.keys();
+    const v = await cloud.get(keys.filter((k) => k === REASONS_KEY || k.startsWith('cr_')));
+    set({ reasons: parseReasons(v[REASONS_KEY]), cravings: parseCravings(Object.entries(v).filter(([k]) => k.startsWith('cr_')).map(([, x]) => x)).length });
+  } catch {
+    // Облако недоступно: экран тяги покажет общие причины.
+  }
+};
+
+/** Тяга прошла: запись в облако. Возвращает отмену. */
+export const recordCraving = async (): Promise<() => Promise<void>> => {
+  const at = MODE === 'demo' ? NOW : new Date();
+  const key = cravingKey(at);
+  set({ cravings: state.cravings + 1 });
+  haptic('success');
+  try {
+    const cur = (await cloud.get([key]))[key] ?? '';
+    await cloud.set(key, addCraving(cur, at));
+  } catch {
+    // Не записалось в облако: счёт на экране остаётся до следующего открытия.
+  }
+  return async () => {
+    set({ cravings: Math.max(0, state.cravings - 1) });
+    try {
+      const cur = (await cloud.get([key]))[key] ?? '';
+      await cloud.set(key, removeCraving(cur, at));
+    } catch {
+      // ignore
+    }
+  };
+};
+
+export const saveReasons = async (list: string[]) => {
+  const reasons = list.map((r) => r.trim().slice(0, REASON_LEN)).filter(Boolean).slice(0, MAX_REASONS);
+  await cloud.set(REASONS_KEY, JSON.stringify(reasons));
+  set({ reasons });
+};
+
+const haptic = (type: 'success' | 'warning') => tg()?.HapticFeedback?.notificationOccurred?.(type);
+
+// ---------- Всплывающее сообщение с отменой ----------
+
+export type Toast = { text: string; undo?: () => void; id: number };
+let toast: Toast | null = null;
+const toastSubs = new Set<() => void>();
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export const showToast = (text: string, undo?: () => void) => {
+  toast = { text, undo, id: Date.now() };
+  toastSubs.forEach((f) => f());
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 6000);
+};
+export const hideToast = () => {
+  toast = null;
+  toastSubs.forEach((f) => f());
+};
+export const useToast = () => useSyncExternalStore((f) => (toastSubs.add(f), () => toastSubs.delete(f)), () => toast);
+
+/** Удалить все данные и вернуться к первому запуску: сервер и облако Telegram. */
 export const deleteAll = async () => {
   if (MODE === 'live') await request('DELETE', '/me');
-  set({ phase: 'onboarding', habit: null, quitAt: null });
+  try {
+    const keys = await cloud.keys();
+    await cloud.remove(keys.filter((k) => k === REASONS_KEY || k.startsWith('cr_')));
+  } catch {
+    // Облако недоступно: на сервере данных уже нет, записи в облаке Telegram удалятся при следующем удалении.
+  }
+  set({ phase: 'onboarding', habit: null, quitAt: null, streaks: NO_STREAKS, cravings: 0, reasons: [], lapse: null });
 };
 
 // ---------- Диагностика (только тестовая среда) ----------

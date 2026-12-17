@@ -36,6 +36,21 @@ const totals = (h: Habit, cigs: number): Totals => ({
 export const sinceQuit = (h: Habit, quitAt: Date, now: Date): Totals =>
   totals(h, Math.floor(((now.getTime() - quitAt.getTime()) / DAY) * h.perDay));
 
+/** Что не выкурено за время без сигарет, мс (все серии вместе). */
+export const smokeFree = (h: Habit, ms: number): Totals => totals(h, Math.floor((Math.max(0, ms) / DAY) * h.perDay));
+
+/**
+ * Серии без сигарет. Срыв не обнуляет прошлое: дни, деньги и лучшая серия складываются из всех попыток,
+ * заново начинается только текущий счётчик. quitAt null: счётчик на паузе (человек снова курит).
+ */
+export const streakTotals = (s: { pastMs: number; bestMs: number }, quitAt: Date | null, now: Date) => {
+  const currentMs = quitAt ? Math.max(0, now.getTime() - quitAt.getTime()) : 0;
+  return { currentMs, totalMs: s.pastMs + currentMs, bestMs: Math.max(s.bestMs, currentMs) };
+};
+
+/** Полных дней в миллисекундах. */
+export const daysOf = (ms: number) => Math.floor(Math.max(0, ms) / DAY);
+
 /** Сколько ушло за годы курения. */
 export const whileSmoking = (h: Habit): Totals => totals(h, Math.round(h.years * 365 * h.perDay));
 

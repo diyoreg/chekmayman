@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState, type JSX } from 'react';
 import { Article, Calc, Community, Health, Help, Home, Learn } from './screens';
 import { Onboarding } from './onboarding';
 import { Privacy, Profile, ProfileEdit } from './profile';
-import { AppTabbar, MockChrome, Pebble, PrimaryButton, Screen, useBackButton, type Tab } from './ui';
+import { Lapse, LapseDone, Reasons, Restart } from './lapse';
+import { AppTabbar, MockChrome, Pebble, PrimaryButton, Screen, ToastView, useBackButton, type Tab } from './ui';
 import { initTheme } from './theme';
 import { useT } from './i18n';
-import { start, useApp } from './store';
+import { hideToast, start, useApp, useToast } from './store';
 
-type ScreenId = Tab | 'calc' | 'article' | 'profile' | 'profile-edit' | 'privacy';
+type ScreenId = Tab | 'calc' | 'article' | 'profile' | 'profile-edit' | 'privacy' | 'lapse' | 'lapse-done' | 'restart' | 'reasons';
 
 /** Экраны: вкладка в нижней панели и куда ведёт «Назад» Telegram. */
 const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: ScreenId | 'last-tab' }> = {
@@ -21,6 +22,10 @@ const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: S
   profile: { view: Profile, parent: 'home' },
   'profile-edit': { view: ProfileEdit, parent: 'profile' },
   privacy: { view: Privacy, parent: 'profile' },
+  lapse: { view: Lapse, parent: 'help' },
+  'lapse-done': { view: LapseDone, parent: 'home' },
+  restart: { view: Restart, parent: 'home' },
+  reasons: { view: Reasons, parent: 'profile' },
 };
 
 const params = new URLSearchParams(location.search);
@@ -59,6 +64,8 @@ const Failed = () => {
 
 export default function App() {
   const { phase } = useApp();
+  const toast = useToast();
+  const t = useT();
   const [screen, setScreen] = useState<ScreenId>(() => {
     const p = params.get('screen') as ScreenId;
     return p in SCREENS ? p : 'home';
@@ -114,6 +121,14 @@ export default function App() {
     <>
       <View key={screen} />
       {s.tab && <AppTabbar active={s.tab} onTab={(t) => setScreen(t)} />}
+      {toast && (
+        <ToastView
+          key={toast.id}
+          text={toast.text}
+          aboveTabbar={!!s.tab}
+          undo={toast.undo && { label: t.common.undo, run: () => (toast.undo!(), hideToast()) }}
+        />
+      )}
       {MOCK && <MockChrome back={!!s.parent} />}
     </>
   );

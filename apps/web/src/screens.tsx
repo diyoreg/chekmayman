@@ -16,28 +16,40 @@ import {
   UserPlus,
   Wind,
 } from '@phosphor-icons/react';
-import { STAGES, currentStage, dayMonthText, durationText, elapsed, fmt, fmtShort, perYear, sinceQuit, stageEnd, stageKey, whileSmoking, type Stage } from '@chekmayman/core';
+import { STAGES, currentStage, dayMonthText, daysOf, durationText, elapsed, fmt, fmtShort, perYear, smokeFree, stageEnd, stageKey, streakTotals, whileSmoking, type Stage } from '@chekmayman/core';
 import { RECORDS } from './data';
 import { useLang, useT, type Dict } from './i18n';
-import { useApp, useNow } from './store';
+import { recordCraving, showToast, useApp, useNow } from './store';
 import { Bar, Card, Cover, HeadLink, IconTile, LargeTitle, LightButton, Orb, POSE_BREATH, poseProgress, PrimaryButton, Screen, SectionHead, STATIC, Switch, Tick, BottomBar } from './ui';
 
 const go = (screen: string) => window.dispatchEvent(new CustomEvent('go', { detail: screen }));
 const tg = () => (window as any).Telegram?.WebApp;
 const params = new URLSearchParams(location.search);
 
-/** Всё, что экраны считают из привычки, даты отказа и текущего времени. */
-const useModel = (stepMs = 1000) => {
+/**
+ * Всё, что экраны считают из привычки, серий и текущего времени. Счётчик и этапы идут от начала текущей
+ * серии; деньги, сигареты и дни складываются из всех серий, так что срыв их не обнуляет.
+ * paused: человек снова курит, счётчик стоит, пока он сам не начнёт заново.
+ */
+export const useModel = (stepMs = 1000) => {
   const app = useApp();
   const t = useT();
   const lang = useLang();
-  const quitAt = app.quitAt!;
   const habit = app.habit!;
   const clock = useNow(stepMs);
+  const paused = !app.quitAt;
+  const quitAt = app.quitAt ?? clock;
   // Часы телефона могут отставать от даты отказа на секунды: счётчик не уходит в минус.
   const now = clock < quitAt ? quitAt : clock;
   const cur = currentStage(STAGES, quitAt, now);
-  return { t, lang, habit, quitAt, now, totals: sinceQuit(habit, quitAt, now), el: elapsed(quitAt, now), cur, curStage: STAGES[cur.index] };
+  const streak = streakTotals(app.streaks, app.quitAt, now);
+  return {
+    t, lang, habit, quitAt, now, paused, streak,
+    history: app.streaks.count > 0,
+    totals: smokeFree(habit, streak.totalMs),
+    el: elapsed(quitAt, now),
+    cur, curStage: STAGES[cur.index],
+  };
 };
 
 const stageTitle = (t: Dict, s: Stage) => t.stage.title(s.n, s.unit);
@@ -51,8 +63,8 @@ const stageText = (t: Dict, s: Stage) => t.stage.text[stageKey(s)] ?? '';
  */
 
 /** Плитка «значение крупно, подпись под ним». */
-const Stat = ({ value, label }: { value: string; label: string }) => (
-  <div className="rounded-[24px] bg-[var(--c-card)] px-4 py-5">
+export const Stat = ({ value, label, className = '' }: { value: string; label: string; className?: string }) => (
+  <div className={`rounded-[24px] bg-[var(--c-card)] px-4 py-5 ${className}`}>
     <div className="text-balance text-[20px] font-extrabold leading-[26px] tracking-[-0.01em]">{value}</div>
     <div className="mt-1 text-[15px] leading-5 text-[var(--c-label2)]">{label}</div>
   </div>
@@ -72,7 +84,8 @@ const HomeOrb = memo(({ progress, children }: { progress: number; children: Reac
 });
 
 export const Home = () => {
-  const { t, lang, totals, el, cur, curStage } = useModel(1000);
+  const { t, lang, totals, el, cur, curStage, paused, history, streak } = useModel(1000);
+  const { cravings } = useApp();
   // Секунды тикают: выделяем их из готовой строки, чтобы поставить в блок постоянной ширины.
   const [, hmsHead, hmsSeconds, hmsTail] = t.home.hms(el.hours, el.minutes, el.seconds).match(/^(.*\D)(\d+)(\D*)$/)!;
   // Трёхзначный счёт дней должен оставаться внутри формы.
@@ -88,6 +101,22 @@ export const Home = () => {
         >
           <GearSix size={26} aria-hidden />
         </button>
+        {paused ? (
+          // Снова курит: на форме лучшая серия и одно действие, начать заново. Без упрёка и без таймера.
+          <HomeOrb progress={0}>
+            <div data-on-mesh className="text-[17px] font-medium">{t.home.paused}</div>
+            <div data-on-mesh className="mt-4 text-[15px] font-medium">{t.home.best}</div>
+            <div className="mt-1 flex items-baseline justify-center">
+              <span data-on-mesh className="text-[72px] font-extrabold leading-[0.9] tracking-[-0.02em]">{daysOf(streak.bestMs)}</span>
+              <span className="w-0 whitespace-nowrap">
+                <span data-on-mesh className="ml-2 text-[24px] font-bold">{t.units.days(daysOf(streak.bestMs))}</span>
+              </span>
+            </div>
+            <LightButton className="mt-6" onClick={() => go('restart')}>
+              {t.home.restart}
+            </LightButton>
+          </HomeOrb>
+        ) : (
         <HomeOrb progress={Math.round(cur.fraction * 1000)}>
           <div data-on-mesh className="text-[17px] font-medium">{t.home.since}</div>
           {/* Число стоит по оси формы, «kun» висит справа на его базовой линии и ширины не занимает. */}
@@ -108,8 +137,10 @@ export const Home = () => {
             {t.home.help}
           </LightButton>
         </HomeOrb>
+        )}
       </div>
 
+      {!paused && (
       <Card className="mt-4 p-5">
         <div className="flex items-baseline justify-between gap-3 text-[15px] text-[var(--c-label2)]">
           <span className="font-medium">{t.home.next}</span>
@@ -119,8 +150,10 @@ export const Home = () => {
         <div className="mt-1 text-[17px] leading-[23px]">{stageText(t, curStage)}</div>
         <div className="mt-3 text-[15px] font-semibold text-[var(--c-accent)]">{t.home.left(cur.daysLeft)}</div>
       </Card>
+      )}
 
-      <SectionHead action={<HeadLink onClick={() => go('calc')}>{t.home.calc}</HeadLink>}>{t.home.meanwhile}</SectionHead>
+      {/* После срыва здесь всё время без сигарет по всем попыткам, поэтому «Jami», а не «за это время». */}
+      <SectionHead action={<HeadLink onClick={() => go('calc')}>{t.home.calc}</HeadLink>}>{history ? t.home.total : t.home.meanwhile}</SectionHead>
       <Card className="p-5">
         <div className="text-[28px] font-extrabold leading-8 tracking-[-0.01em]">{`${fmtShort(totals.money, t.units.mln)} ${t.units.som}`}</div>
         <div className="mt-1 text-[15px] leading-5 text-[var(--c-label2)]">{t.home.saved}</div>
@@ -129,6 +162,19 @@ export const Home = () => {
         <Stat value={t.units.cigs(totals.cigs)} label={t.home.notSmoked} />
         <Stat value={t.units.hours(Math.floor(totals.timeMin / 60))} label={t.home.timeSaved} />
       </div>
+
+      {/* Сколько раз тяга прошла: отметки «Oʻtib ketdi» из облака Telegram. */}
+      {cravings > 0 && (
+        <Card className="mt-3 flex items-center gap-4 px-5 py-4">
+          <IconTile>
+            <Wind size={22} weight="fill" aria-hidden />
+          </IconTile>
+          <span className="min-w-0">
+            <span className="block text-[20px] font-extrabold leading-[26px]">{t.units.times(cravings)}</span>
+            <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{t.home.cravings}</span>
+          </span>
+        </Card>
+      )}
 
       <Card className="mt-3 flex items-center gap-3 py-4 pl-5 pr-4">
         <span className="min-w-0 flex-1">
@@ -146,7 +192,7 @@ export const Home = () => {
 // ---------- Hisob-kitob ----------
 
 export const Calc = () => {
-  const { t, lang, habit, totals, el } = useModel(60_000);
+  const { t, lang, habit, totals, el, history, streak } = useModel(60_000);
   const C = t.calc;
   const u = t.units;
   const w = whileSmoking(habit);
@@ -162,12 +208,13 @@ export const Calc = () => {
         <div className="mt-2 text-[15px] text-[var(--c-label2)]">{C.yearNote(habit.perDay, habit.packPrice)}</div>
       </Card>
 
-      <SectionHead action={<HeadLink>{C.how}</HeadLink>}>{C.inDays(el.days)}</SectionHead>
+      <SectionHead action={<HeadLink>{C.how}</HeadLink>}>{history ? C.allDays(daysOf(streak.totalMs)) : C.inDays(el.days)}</SectionHead>
       <div className="mx-4 grid grid-cols-2 gap-3">
         <Stat value={`${fmt(totals.money)} ${u.som}`} label={C.money} />
         <Stat value={`${fmt(totals.cigs)} ${u.ta}`} label={C.cigs} />
         <Stat value={u.hours(Math.floor(totals.timeMin / 60))} label={C.time} />
         <Stat value={`≈ ${durationText(totals.lifeMin, lang)}`} label={C.life} />
+        {history && <Stat className="col-span-2" value={`${daysOf(streak.bestMs)} ${u.days(daysOf(streak.bestMs))}`} label={C.best} />}
       </div>
       <Card className="mt-3 grid grid-cols-2 gap-3 px-5 py-4 text-[17px]">
         {[
@@ -220,16 +267,20 @@ const TICK = Number(params.get('tick') ?? 65);
 
 export const Help = () => {
   const t = useT();
+  const app = useApp();
   const PHASES = [t.help.inhale, t.help.hold, t.help.exhale, t.help.hold];
+  // Свои причины человека; пока их нет, общие, а деньги в них из его же цифр.
+  const reasons = app.reasons.length ? app.reasons : t.help.reasons(Math.round(perYear(app.habit!) / 12 / 1000) * 1000);
   // Цикл 4-4-4-4 совпадает с анимацией формы. На каждой смене фазы лёгкая вибрация Telegram.
   const [tick, setTick] = useState(STATIC ? TICK : 0);
-  const [reason, setReason] = useState(1);
+  const [reason, setReason] = useState(0);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     // Во время дыхания свайп вниз не должен закрывать Mini App.
     tg()?.disableVerticalSwipes?.();
     if (STATIC) return () => tg()?.enableVerticalSwipes?.();
     const id = setInterval(() => setTick((t) => t + 1), 1000);
-    const r = setInterval(() => setReason((i) => (i + 1) % 3), 15000);
+    const r = setInterval(() => setReason((i) => i + 1), 15000);
     return () => {
       clearInterval(id);
       clearInterval(r);
@@ -245,13 +296,24 @@ export const Help = () => {
   const timer = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const [leftHead, leftTail] = t.help.left('\u0000').split('\u0000');
 
+  // Тяга прошла: отметка в облаке Telegram, на главном счёт и сообщение с отменой.
+  const passed = async () => {
+    setBusy(true);
+    const undo = await recordCraving();
+    go('home');
+    showToast(t.help.recorded, undo);
+  };
+  const chat = app.chatUrl;
+  const openChat = () => (tg()?.openTelegramLink ? tg().openTelegramLink(chat) : window.open(chat!, '_blank'));
+  const canLapse = !!app.quitAt;
+
   return (
     <Screen tabbar={false} bottom={140}>
       <h1 className="mx-6 mt-1 text-center text-[24px] font-bold leading-7">{t.help.title}</h1>
       {/* Под заголовком причина самого человека, а не общая фраза. */}
       <div className="mx-8 mt-2 text-center">
         <div className="text-[13px] font-semibold leading-[18px] text-[var(--c-label2)]">{t.help.why}</div>
-        <div className="mt-0.5 text-[17px] font-semibold leading-[23px]">{t.help.reasons.at(reason)}</div>
+        <div className="mt-0.5 text-[17px] font-semibold leading-[23px] [overflow-wrap:anywhere]">{reasons[reason % reasons.length]}</div>
       </div>
 
       <div className="mt-1" role="timer" aria-label={`${phase}, ${t.help.left(timer)}`}>
@@ -271,14 +333,25 @@ export const Help = () => {
       </div>
 
       <BottomBar>
-        <PrimaryButton className="w-full" calm={tick < CALM}>
+        <PrimaryButton className="w-full" calm={tick < CALM} disabled={busy} onClick={passed}>
           {t.help.passed}
         </PrimaryButton>
-        {/* Два равных тихих действия: ни одно не спорит с главным, «Chekib qoʻydim» без осуждения и без нажима. */}
-        <div className="mt-1 grid grid-cols-2">
-          <button className="h-12 rounded-full text-[17px] font-semibold">{t.help.chat}</button>
-          <button className="h-12 rounded-full text-[17px] font-semibold text-[var(--c-label2)]">{t.help.lapse}</button>
-        </div>
+        {/* Два равных тихих действия: ни одно не спорит с главным, «Chekib qoʻydim» без осуждения и без нажима.
+            Чата пока нет или человек уже на паузе: остаётся одно, по центру. */}
+        {(chat || canLapse) && (
+          <div className={`mt-1 grid ${chat && canLapse ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {chat && (
+              <button onClick={openChat} className="h-12 rounded-full text-[17px] font-semibold">
+                {t.help.chat}
+              </button>
+            )}
+            {canLapse && (
+              <button onClick={() => go('lapse')} className="h-12 rounded-full text-[17px] font-semibold text-[var(--c-label2)]">
+                {t.help.lapse}
+              </button>
+            )}
+          </div>
+        )}
       </BottomBar>
     </Screen>
   );
@@ -298,7 +371,19 @@ const Step = ({ at, dot, children }: { at: 'first' | 'middle' | 'last'; dot: Rea
 );
 
 export const Health = () => {
-  const { t, lang, quitAt, cur, curStage } = useModel(60_000);
+  const { t, lang, quitAt, cur, curStage, paused } = useModel(60_000);
+  if (paused)
+    return (
+      <Screen title={t.health.title}>
+        <LargeTitle>{t.health.title}</LargeTitle>
+        <Card className="p-5">
+          <p className="text-[17px] leading-[23px]">{t.health.paused}</p>
+          <PrimaryButton className="mt-5 w-full" onClick={() => go('restart')}>
+            {t.home.restart}
+          </PrimaryButton>
+        </Card>
+      </Screen>
+    );
   const next = STAGES.slice(cur.index + 1, cur.index + 4);
   const done = STAGES.slice(0, cur.passed).filter((s) => stageText(t, s)).reverse().slice(0, 3);
   return (

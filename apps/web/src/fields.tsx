@@ -108,11 +108,13 @@ export const fromInputs = (date: string, time: string) => new Date(`${date}T${ti
 
 export type QuitDraft = { mode: 'now' | 'earlier'; date: string; time: string };
 export const quitDraft = (at?: Date | null, now = new Date()): QuitDraft => ({ mode: at ? 'earlier' : 'now', ...toInputs(at ?? now) });
-/** Дата отказа из черновика; null, если дата пустая или в будущем. */
-export const quitAtOf = (q: QuitDraft, now = new Date()): Date | null => {
+/** Дата отказа из черновика; null, если дата пустая, в будущем или раньше min (последнего срыва). */
+export const quitAtOf = (q: QuitDraft, now = new Date(), min?: Date | null): Date | null => {
   if (q.mode === 'now') return now;
   const d = fromInputs(q.date, q.time);
-  return Number.isNaN(d.getTime()) || d.getTime() > now.getTime() + 60_000 ? null : d;
+  if (Number.isNaN(d.getTime()) || d.getTime() > now.getTime() + 60_000) return null;
+  // Поля точны до минуты, срыв до секунды: та же минута, что и срыв, считается допустимой.
+  return min && d.getTime() < Math.floor(min.getTime() / 60_000) * 60_000 ? null : d;
 };
 
 /** Сегмент переключателя «Сейчас / Раньше»: один акцент на экране остаётся у главной кнопки. */
@@ -132,11 +134,12 @@ const Segment = ({ on, children, onClick }: { on: boolean; children: React.React
 const inputCls = 'h-14 w-full min-w-0 rounded-full bg-[var(--c-field)] px-5 text-[20px] font-bold text-[var(--c-label)] outline-none focus:ring-2 focus:ring-[var(--c-accent)]';
 
 /** «Сейчас» или «раньше» с датой и временем. now: текущее время экрана (в демо замороженное). */
-export const QuitFields = ({ value, onChange, now, allowNow = true }: { value: QuitDraft; onChange: (q: QuitDraft) => void; now: Date; allowNow?: boolean }) => {
+export const QuitFields = ({ value, onChange, now, allowNow = true, min = null }: { value: QuitDraft; onChange: (q: QuitDraft) => void; now: Date; allowNow?: boolean; min?: Date | null }) => {
   const t = useT();
   const o = t.onboarding;
-  const at = quitAtOf(value, now);
-  const future = value.mode === 'earlier' && at === null && !!value.date;
+  const at = quitAtOf(value, now, min);
+  const wrong = value.mode === 'earlier' && at === null && !!value.date;
+  const early = wrong && quitAtOf(value, now) !== null;
   const today = toInputs(now).date;
   return (
     <div className="mx-4">
@@ -148,13 +151,13 @@ export const QuitFields = ({ value, onChange, now, allowNow = true }: { value: Q
       )}
       {value.mode === 'earlier' && (
         <div className={`${allowNow ? 'mt-4' : ''} grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3`}>
-          <input type="date" aria-label={o.date} className={inputCls} value={value.date} max={today} onChange={(e) => onChange({ ...value, date: e.target.value })} />
+          <input type="date" aria-label={o.date} className={inputCls} value={value.date} min={min ? toInputs(min).date : undefined} max={today} onChange={(e) => onChange({ ...value, date: e.target.value })} />
           <input type="time" aria-label={o.time} className={inputCls} value={value.time} onChange={(e) => onChange({ ...value, time: e.target.value })} />
         </div>
       )}
-      {future ? (
+      {wrong ? (
         <p role="alert" className="mt-3 px-1 text-[15px] font-medium text-[var(--c-danger)]">
-          {o.future}
+          {early ? o.beforeLapse : o.future}
         </p>
       ) : (
         at && <p className="mt-3 px-1 text-[15px] text-[var(--c-label2)]">{o.startsAt(at)}</p>

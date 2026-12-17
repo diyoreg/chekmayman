@@ -21,6 +21,8 @@ export const HabitInput = z.object({
   years: z.number().min(0).max(70).multipleOf(0.5),
 });
 
+export const HabitUpdate = HabitInput.extend({ quitAt: HabitInput.shape.quitAt.nullable() });
+
 export const OnboardingInput = z.object({
   lang: z.enum(LANGS),
   /** Три отдельных согласия: обработка данных о здоровье, передача за рубеж (сервер в ЕС), возраст 18+. */
@@ -30,7 +32,15 @@ export const OnboardingInput = z.object({
 
 export const ProfilePatch = z.object({ lang: z.enum(LANGS) });
 
+export const LapseInput = z.object({ kind: z.enum(['slip', 'relapse']) });
+
 
 // Типы в api.ts (их видит Mini App) должны совпадать со схемами: иначе проверка типов падает здесь.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-export const _typesMatch: [Same<z.infer<typeof HabitInput>, Api.HabitInput>, Same<z.infer<typeof OnboardingInput>, Api.OnboardingInput>, Same<z.infer<typeof ProfilePatch>, Api.ProfilePatch>] = [true, true, true];
+export const _typesMatch: [
+  Same<z.infer<typeof HabitInput>, Api.HabitInput>,
+  Same<z.infer<typeof HabitUpdate>, Api.HabitUpdate>,
+  Same<z.infer<typeof OnboardingInput>, Api.OnboardingInput>,
+  Same<z.infer<typeof ProfilePatch>, Api.ProfilePatch>,
+  Same<z.infer<typeof LapseInput>, Api.LapseInput>,
+] = [true, true, true, true, true];

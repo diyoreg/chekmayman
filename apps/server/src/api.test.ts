@@ -125,9 +125,95 @@ describe('API', () => {
     await call('POST', '/onboarding', onboarding, a.token);
     await call('POST', '/onboarding', onboarding, b.token);
     expect((await call('DELETE', '/me', undefined, a.token)).status).toBe(204);
-    expect(((await (await call('GET', '/me', undefined, a.token)).json()) as any)).toEqual({ user: null, habit: null });
+    expect(((await (await call('GET', '/me', undefined, a.token)).json()) as any)).toEqual({ user: null, habit: null, streaks: { pastMs: 0, bestMs: 0, count: 0, lastAt: null } });
     expect((await db.query('select count(*)::int as n from habits')).rows[0].n).toBe(1);
     expect(((await (await call('GET', '/me', undefined, b.token)).json()) as any).habit).toEqual(habit);
+  });
+
+  /** Сдвигает все даты человека в прошлое: так проверяем длительность серий без ожидания. */
+  const ago = async (uid: number, ms: number) => {
+    await db.query(`update habits set quit_at = quit_at - make_interval(secs => $2) where user_id = $1`, [uid, ms / 1000]);
+    await db.query(
+      `update lapses set at = at - make_interval(secs => $2), streak_from = streak_from - make_interval(secs => $2), created_at = created_at - make_interval(secs => $2) where user_id = $1`,
+      [uid, ms / 1000],
+    );
+  };
+  const DAY = 86_400_000;
+
+  it('срыв «одна-две»: счётчик заново, прошлая серия в истории (дни, лучшая серия)', async () => {
+    const { token } = await login();
+    await call('POST', '/onboarding', onboarding, token); // бросил 3 дня назад
+    const res = await call('POST', '/lapse', { kind: 'slip' }, token);
+    expect(res.status).toBe(201);
+    const me = (await res.json()) as any;
+    expect(Date.now() - Date.parse(me.habit.quitAt)).toBeLessThan(5000);
+    expect(me.streaks.count).toBe(1);
+    expect(Math.round(me.streaks.pastMs / DAY)).toBe(3);
+    expect(me.streaks.bestMs).toBe(me.streaks.pastMs);
+    expect(Date.parse(me.streaks.lastAt)).toBe(Date.parse(me.habit.quitAt));
+
+    // Ещё 5 дней без сигарет и второй срыв: история складывается, лучшая серия обновляется.
+    await ago(42, 5 * DAY);
+    const two = (await (await call('POST', '/lapse', { kind: 'slip' }, token)).json()) as any;
+    expect(two.streaks.count).toBe(2);
+    expect(Math.round(two.streaks.pastMs / DAY)).toBe(8);
+    expect(Math.round(two.streaks.bestMs / DAY)).toBe(5);
+  });
+
+  it('снова курит: счётчик на паузе, повторный срыв нельзя; начать заново не раньше срыва', async () => {
+    const { token } = await login();
+    await call('POST', '/onboarding', onboarding, token);
+    const me = (await (await call('POST', '/lapse', { kind: 'relapse' }, token)).json()) as any;
+    expect(me.habit.quitAt).toBeNull();
+    expect(me.habit.perDay).toBe(20);
+    expect((await call('POST', '/lapse', { kind: 'slip' }, token)).status).toBe(409);
+
+    // На паузе можно менять цифры, пауза сохраняется.
+    const paused = { ...habit, quitAt: null, packPrice: 30000 };
+    expect(((await (await call('PUT', '/habit', paused, token)).json()) as any).habit).toEqual(paused);
+
+    // Начать заново раньше срыва нельзя: эти дни человек курил.
+    const before = { ...habit, quitAt: new Date(Date.parse(me.streaks.lastAt) - 3_600_000).toISOString() };
+    expect(await (await call('PUT', '/habit', before, token)).json()).toEqual({ error: 'before_lapse' });
+    const again = { ...habit, quitAt: new Date().toISOString() };
+    expect(((await (await call('PUT', '/habit', again, token)).json()) as any).habit.quitAt).toBe(again.quitAt);
+  });
+
+  it('паузу нельзя поставить правкой профиля, только срывом', async () => {
+    const { token } = await login();
+    await call('POST', '/onboarding', onboarding, token);
+    expect((await call('PUT', '/habit', { ...habit, quitAt: null }, token)).status).toBe(400);
+  });
+
+  it('срыв по ошибке отменяется в первые 15 минут, позже нет', async () => {
+    const { token } = await login();
+    await call('POST', '/onboarding', onboarding, token);
+    await call('POST', '/lapse', { kind: 'relapse' }, token);
+    const undone = (await (await call('DELETE', '/lapse', undefined, token)).json()) as any;
+    expect(undone.habit.quitAt).toBe(habit.quitAt);
+    expect(undone.streaks.count).toBe(0);
+    expect((await call('DELETE', '/lapse', undefined, token)).status).toBe(409); // отменять больше нечего
+
+    await call('POST', '/lapse', { kind: 'slip' }, token);
+    await ago(42, 16 * 60_000);
+    expect((await call('DELETE', '/lapse', undefined, token)).status).toBe(409);
+  });
+
+  it('срыв: неверный вид не принимается, без профиля 409; удаление стирает и срывы', async () => {
+    const { token } = await login();
+    expect((await call('POST', '/lapse', { kind: 'slip' }, token)).status).toBe(409);
+    await call('POST', '/onboarding', onboarding, token);
+    expect((await call('POST', '/lapse', { kind: 'many' }, token)).status).toBe(400);
+    await call('POST', '/lapse', { kind: 'slip' }, token);
+    await call('DELETE', '/me', undefined, token);
+    expect((await db.query('select count(*)::int as n from lapses')).rows[0].n).toBe(0);
+  });
+
+  it('ссылка на чат сообщества приходит при входе, если задана', async () => {
+    const withChat = createApp({ staticRoot: '.', api: createApi({ db, botToken: TOKEN, chatUrl: 'https://t.me/example' }) });
+    const res = await withChat.request('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: initData() }) });
+    expect(((await res.json()) as any).chatUrl).toBe('https://t.me/example');
+    expect((await login()).chatUrl).toBeNull();
   });
 
   it('неизвестный адрес API: 404 в JSON (с сессией), а не страница Mini App', async () => {

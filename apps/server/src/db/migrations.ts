@@ -30,4 +30,23 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
       );
     `,
   },
+  {
+    name: '002_lapses',
+    sql: `
+      -- Срывы. Каждый закрывает серию без сигарет: от streak_from до at. Из них считаются все дни,
+      -- деньги и лучшая серия, поэтому срыв не обнуляет прошлое.
+      create table lapses (
+        id bigserial primary key,
+        user_id bigint not null references users (id) on delete cascade,
+        kind text not null check (kind in ('slip', 'relapse')),  -- одна-две сигареты или снова курит
+        at timestamptz not null default now(),
+        streak_from timestamptz not null,                         -- начало серии, которую прервал срыв
+        created_at timestamptz not null default now()
+      );
+      create index lapses_user_at on lapses (user_id, at);
+
+      -- Пустая дата отказа: человек снова курит, счётчик на паузе.
+      alter table habits alter column quit_at drop not null;
+    `,
+  },
 ];

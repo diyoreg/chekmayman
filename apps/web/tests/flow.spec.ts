@@ -16,6 +16,12 @@ const telegram = (page: Page, languageCode = 'ru') =>
   page.addInitScript((lc) => {
     const back: Function[] = [];
     (window as any).__tg = { backVisible: false, confirms: [] as string[] };
+    // Облако переживает перезагрузку страницы, как настоящее.
+    const saved = JSON.parse(sessionStorage.getItem('__cloud') ?? '{}');
+    (window as any).__cloud = new Proxy(saved, {
+      set: (o, k, v) => ((o[k as string] = v), sessionStorage.setItem('__cloud', JSON.stringify(o)), true),
+      deleteProperty: (o, k) => (delete o[k as string], sessionStorage.setItem('__cloud', JSON.stringify(o)), true),
+    });
     (window as any).Telegram = {
       WebApp: {
         platform: 'android',
@@ -30,7 +36,17 @@ const telegram = (page: Page, languageCode = 'ru') =>
         onEvent() {},
         disableVerticalSwipes() {},
         enableVerticalSwipes() {},
-        HapticFeedback: { impactOccurred() {} },
+        HapticFeedback: { impactOccurred() {}, notificationOccurred() {} },
+        isVersionAtLeast: () => true,
+        openTelegramLink: (url: string) => ((window as any).__tg.opened = url),
+        close: () => ((window as any).__tg.closed = true),
+        // Облако Telegram: в памяти страницы, видно тесту через __cloud.
+        CloudStorage: {
+          setItem: (k: string, v: string, cb: Function) => ((window as any).__cloud[k] = v, cb(null, true)),
+          getItems: (ks: string[], cb: Function) => cb(null, Object.fromEntries(ks.map((k) => [k, (window as any).__cloud[k] ?? '']))),
+          getKeys: (cb: Function) => cb(null, Object.keys((window as any).__cloud)),
+          removeItems: (ks: string[], cb: Function) => (ks.forEach((k) => delete (window as any).__cloud[k]), cb(null, true)),
+        },
         BackButton: {
           show: () => ((window as any).__tg.backVisible = true),
           hide: () => ((window as any).__tg.backVisible = false),
@@ -50,19 +66,24 @@ const telegram = (page: Page, languageCode = 'ru') =>
 type Call = { method: string; path: string; body: any; auth: string | null };
 
 /** Подменённый сервер: хранит профиль в памяти и записывает все вызовы. */
-const fakeServer = async (page: Page, initial: { user: any; habit: any } = { user: null, habit: null }) => {
+/** Время теста: часы страницы стоят на нём, подменённый сервер считает серии от него же. */
+const NOW = '2026-12-17T10:00:00.000Z';
+const NO_STREAKS = { pastMs: 0, bestMs: 0, count: 0, lastAt: null };
+
+const fakeServer = async (page: Page, initial: { user: any; habit: any; streaks?: any } = { user: null, habit: null }, chatUrl: string | null = null) => {
   const calls: Call[] = [];
-  let me = structuredClone(initial);
+  let me = structuredClone({ streaks: NO_STREAKS, ...initial });
+  let undo: any = null;
   await page.route('**/api/**', async (route: Route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname.replace('/api', '');
     const body = req.postData() ? JSON.parse(req.postData()!) : null;
     calls.push({ method: req.method(), path, body, auth: req.headers().authorization ?? null });
     const json = (status: number, data: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
-    if (path === '/auth') return json(200, { token: 'T', ...me });
+    if (path === '/auth') return json(200, { token: 'T', ...me, chatUrl });
     if (req.headers().authorization !== 'Bearer T') return json(401, { error: 'unauthorized' });
     if (path === '/onboarding') {
-      me = { user: { lang: body.lang, createdAt: '2026-12-17T00:00:00Z' }, habit: body.habit };
+      me = { user: { lang: body.lang, createdAt: '2026-12-17T00:00:00Z' }, habit: body.habit, streaks: NO_STREAKS };
       return json(201, me);
     }
     if (path === '/me' && req.method() === 'PATCH') {
@@ -73,8 +94,20 @@ const fakeServer = async (page: Page, initial: { user: any; habit: any } = { use
       me.habit = body;
       return json(200, me);
     }
+    if (path === '/lapse' && req.method() === 'POST') {
+      undo = structuredClone(me);
+      const ms = Date.parse(NOW) - Date.parse(me.habit.quitAt);
+      const s = me.streaks;
+      me.streaks = { pastMs: s.pastMs + ms, bestMs: Math.max(s.bestMs, ms), count: s.count + 1, lastAt: NOW };
+      me.habit.quitAt = body.kind === 'slip' ? NOW : null;
+      return json(201, me);
+    }
+    if (path === '/lapse' && req.method() === 'DELETE') {
+      me = undo;
+      return json(200, me);
+    }
     if (path === '/me' && req.method() === 'DELETE') {
-      me = { user: null, habit: null };
+      me = { user: null, habit: null, streaks: NO_STREAKS };
       return route.fulfill({ status: 204 });
     }
     return json(404, { error: 'not_found' });
@@ -224,4 +257,133 @@ test('истёкшая сессия: вход заново по initData и по
   await expect(page.getByRole('heading', { name: 'Profil', level: 1 })).toBeVisible();
   await expect.poll(() => auths).toBe(2);
   await expect.poll(() => patched).toBe(1);
+});
+
+// ---------- Этап 2: тяга, срыв, пауза, свои причины ----------
+
+const RETURNING = { user: { lang: 'ru', createdAt: '2026-12-14T00:00:00Z' }, habit: HABIT };
+const cloud = (page: Page) => page.evaluate(() => (window as any).__cloud);
+
+test('тяга прошла: запись в облако Telegram, счёт на главном и отмена', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW));
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1');
+  await page.getByRole('button', { name: 'Хочется курить' }).click();
+  await expect(page.getByRole('heading', { name: 'Хочется курить' })).toBeVisible();
+  // Своих причин нет: общая причина с деньгами из его цифр (20 в день по 20 000 за пачку: 608 000 в месяц).
+  await expect(page.getByText('Чтобы экономить 608 000 сум в месяц')).toBeVisible();
+  // Чата сообщества ещё нет: кнопки нет, «Случился срыв» один.
+  await expect(page.getByRole('button', { name: 'Написать в чат' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Прошло' }).click();
+  await expect(page.getByRole('status')).toContainText('Записано в дневник');
+  await expect(page.getByText('1 раз', { exact: true })).toBeVisible();
+  expect((await cloud(page)).cr_202612.split(',')).toHaveLength(1);
+
+  await page.getByRole('status').getByRole('button', { name: 'Отменить' }).click();
+  await expect(page.getByText('1 раз', { exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await cloud(page)).cr_202612).toBe('');
+});
+
+test('чат сообщества открывается ссылкой Telegram, если он есть', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING, 'https://t.me/example_chat');
+  await page.goto('./?static=1&screen=help');
+  await page.getByRole('button', { name: 'Написать в чат' }).click();
+  expect(await page.evaluate(() => (window as any).__tg.opened)).toBe('https://t.me/example_chat');
+});
+
+test('срыв «одна-две»: счётчик заново, дни и деньги остались, статья про одну сигарету', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW));
+  await telegram(page, 'ru');
+  const calls = await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=help');
+  await page.getByRole('button', { name: 'Случился срыв' }).click();
+
+  const go = page.getByRole('button', { name: 'Продолжить' });
+  await expect(go).toBeDisabled(); // случайное касание ничего не записывает
+  await page.getByRole('radio', { name: /Одна-две сигареты/ }).click();
+  await go.click();
+  expect(calls.find((c) => c.path === '/lapse')?.body).toEqual({ kind: 'slip' });
+
+  await expect(page.getByRole('heading', { name: 'Счётчик начался заново' })).toBeVisible();
+  await expect(page.getByText('3 дня', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('60 000 сум')).toBeVisible();
+  await page.getByRole('button', { name: /Ловушка «одной сигареты»/ }).click();
+  await expect(page.getByRole('heading', { name: '«От одной ничего не будет»' })).toBeVisible();
+
+  // На главном: счётчик с нуля, а деньги за все дни под заголовком «Всего».
+  await page.getByRole('button', { name: 'Сегодня' }).click();
+  await expect(page.getByText(/^0$/).first()).toBeVisible();
+  await expect(page.getByText('0 часов 0 минут')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Всего' })).toBeVisible();
+  await expect(page.getByText('60 000 сум')).toBeVisible();
+});
+
+test('снова курю: счётчик на паузе, отмена по ошибке, затем начать заново', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW));
+  await telegram(page, 'ru');
+  const calls = await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=lapse');
+  await page.getByRole('radio', { name: /Снова курю/ }).click();
+  await next(page, 'Продолжить');
+  await expect(page.getByRole('heading', { name: 'Счётчик остановлен' })).toBeVisible();
+
+  // Нажал по ошибке: отмена возвращает прежний счётчик.
+  await page.getByRole('button', { name: 'Отменить' }).click();
+  expect(calls.some((c) => c.method === 'DELETE' && c.path === '/lapse')).toBe(true);
+  await expect(page.getByText(/^3$/)).toBeVisible();
+
+  // Теперь всерьёз: пауза, на главном лучшая серия и «Начать заново».
+  await page.goto('./?static=1&screen=lapse');
+  await page.getByRole('radio', { name: /Снова курю/ }).click();
+  await next(page, 'Продолжить');
+  await next(page, 'Позже');
+  await expect(page.getByText('Счётчик остановлен')).toBeVisible();
+  await expect(page.getByText('Самая долгая серия')).toBeVisible();
+  await page.getByRole('button', { name: 'Здоровье' }).click();
+  await expect(page.getByText('Этапы начнутся, когда вы снова бросите.')).toBeVisible();
+  // На паузе «Случился срыв» не предлагаем.
+  await page.goto('./?static=1&screen=help');
+  await expect(page.getByRole('button', { name: 'Случился срыв' })).toHaveCount(0);
+
+  await page.goto('./?static=1');
+  await page.getByRole('button', { name: 'Начать заново' }).click();
+  await next(page, 'Начать');
+  expect(calls.findLast((c) => c.path === '/habit')?.body).toEqual({ ...HABIT, quitAt: NOW });
+  await expect(page.getByText('Вы не курите')).toBeVisible();
+});
+
+test('начать заново раньше последнего срыва нельзя', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW));
+  await telegram(page, 'uz');
+  await fakeServer(page, { user: { lang: 'uz', createdAt: '' }, habit: { ...HABIT, quitAt: null }, streaks: { pastMs: 86_400_000, bestMs: 86_400_000, count: 1, lastAt: '2026-12-16T10:00:00.000Z' } });
+  await page.goto('./?static=1&screen=restart');
+  await page.getByRole('radio', { name: 'Avvalroq' }).click();
+  await page.getByLabel('Sana').fill('2026-12-15');
+  await expect(page.getByRole('alert')).toHaveText('Oxirgi marta chekib qoʻygan paytingizdan oldin boʻlmaydi');
+  await expect(page.getByRole('button', { name: 'Boshlash' })).toBeDisabled();
+  await page.getByLabel('Sana').fill('2026-12-16');
+  await page.getByLabel('Vaqt').fill('16:00');
+  await expect(page.getByRole('button', { name: 'Boshlash' })).toBeEnabled();
+});
+
+test('свои причины: в облаке Telegram, на экране тяги; удаление данных чистит облако', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=profile');
+  await page.getByRole('button', { name: 'Мои причины бросить' }).click();
+  await page.getByRole('textbox', { name: 'Причина 1' }).fill('Ради дочки');
+  await next(page, 'Сохранить');
+  await expect(page.getByRole('heading', { name: 'Профиль', level: 1 })).toBeVisible();
+  expect(JSON.parse((await cloud(page)).reasons)).toEqual(['Ради дочки']);
+
+  await page.goto('./?static=1&screen=help');
+  await expect(page.getByText('Ради дочки')).toBeVisible();
+
+  await page.goto('./?static=1&screen=profile');
+  await page.getByRole('button', { name: 'Удалить все мои данные' }).click();
+  await expect(page.getByRole('heading', { name: 'Выберите язык' })).toBeVisible();
+  expect(await cloud(page)).toEqual({});
 });

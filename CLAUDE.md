@@ -14,9 +14,13 @@ Telegram Mini App и бот для тех, кто бросает курить. �
   прототипа `design/v3-dark` (он лежит только локально).
   Режимы: в Telegram (есть initData) данные с сервера; вне Telegram или `?demo=1` демо-пользователь
   и замороженное время (снимки, тесты). Параметры: `?screen=`, `?onboarding=1&step=N`, `?lang=`,
-  `?theme=`, `?static=1`, `?mock=0`. Тексты в `src/i18n`: `uz.ts` мастер, `ru.ts` перевод, кириллица
+  `?theme=`, `?static=1`, `?mock=0`; состояния после срыва: `?history=1` (были срывы), `?paused=1`
+  (снова курит, счётчик на паузе), `?kind=relapse` (экран после срыва), `?cravings=N`. Тексты в `src/i18n`: `uz.ts` мастер, `ru.ts` перевод, кириллица
   транслитерацией (`cyr.ts`, правила в `packages/core/src/translit.ts`).
-- `apps/server`: Hono на Node 24: `/health`, `/api` (вход по initData, профиль, привычка, удаление),
+- Срыв не обнуляет прошлое: счётчик и этапы идут от начала текущей серии, а дни, деньги и лучшая серия
+  складываются из всех серий (таблица `lapses`). Свои причины и отметки «тяга прошла» лежат в CloudStorage
+  Telegram (`src/cloud.ts`), на сервер не попадают.
+- `apps/server`: Hono на Node 24: `/health`, `/api` (вход по initData, профиль, привычка, срыв и его отмена, удаление),
   вебхук бота `/bot` (grammY), раздача сборки Mini App. Миграции в `src/db/migrations.ts`
   (только дописывать), применяются при запуске. Без `DATABASE_URL` локально база в памяти (PGlite).
 - `packages/core`: общий код: калькулятор, этапы, даты и склонения на трёх языках, транслитерация,
@@ -42,7 +46,8 @@ Telegram Mini App и бот для тех, кто бросает курить. �
   пуст до команды Диёра. Конфиг-файла Railway нет: Railpack берёт `npm run build` и `npm start` из
   корневого `package.json` (railway.json устарел и перестаёт читаться 01.01.2027).
 - Выкладка в test: `railway up -e test -s app --ci` (из локальной папки, без GitHub).
-- Переменные сервера: `BOT_TOKEN`, `PUBLIC_URL` (или `RAILWAY_PUBLIC_DOMAIN` от Railway),
+- Переменные сервера: `BOT_TOKEN`, `PUBLIC_URL` (или `RAILWAY_PUBLIC_DOMAIN` от Railway), `COMMUNITY_URL`
+  (ссылка на чат сообщества; без неё кнопки «Chatga yozish» нет),
   `WEBHOOK_SECRET` (необязательно, иначе выводится из токена), `PORT`, `STATIC_ROOT`.
   При запуске сервер сам ставит вебхук и кнопку меню бота.
 

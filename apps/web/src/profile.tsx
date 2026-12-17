@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CaretRight, ChatCircleText, Trash } from '@phosphor-icons/react';
-import { LANGS, dayMonthText, fmt, timeText, type HabitInput } from '@chekmayman/core';
+import { LANGS, dayMonthText, fmt, timeText, type HabitUpdate } from '@chekmayman/core';
 import { HabitFields, QuitFields, habitDraft, habitValid, quitAtOf, quitDraft } from './fields';
 import { LANG_NAMES, useLang, useT } from './i18n';
 import { CheckRow } from './onboarding';
@@ -41,7 +41,7 @@ export const Profile = () => {
   const t = useT();
   const p = t.profile;
   const lang = useLang();
-  const { habit, quitAt } = useApp();
+  const { habit, quitAt, reasons } = useApp();
   const [error, setError] = useState(false);
 
   const pickLang = async (l: typeof lang) => {
@@ -66,15 +66,21 @@ export const Profile = () => {
     <Screen title={p.title} tabbar={false}>
       <LargeTitle>{p.title}</LargeTitle>
 
-      {habit && quitAt && (
+      {habit && (
         <>
           <SectionHead first action={<HeadLink onClick={() => go('profile-edit')}>{p.edit}</HeadLink>}>{p.habit}</SectionHead>
           <Card className="px-5 py-1">
-            <Row first k={p.quitAt} v={`${dayMonthText(quitAt, lang)}, ${timeText(quitAt)}`} />
+            <Row first k={p.quitAt} v={quitAt ? `${dayMonthText(quitAt, lang)}, ${timeText(quitAt)}` : p.paused} />
             <Row k={p.perDay} v={`${habit.perDay} ${t.units.ta}`} />
             <Row k={p.price} v={`${fmt(habit.packPrice)} ${t.units.som}`} />
             <Row k={p.pack} v={`${habit.packSize} ${t.units.ta}`} />
             <Row k={p.years} v={t.units.years(habit.years)} />
+          </Card>
+          {/* Свои причины для экрана тяги: сколько записано видно справа. */}
+          <Card className="mt-3 py-1">
+            <LinkRow first onClick={() => go('reasons')} icon={reasons.length ? <span className="flex items-center gap-2 text-[17px] text-[var(--c-label2)]">{reasons.length}<CaretRight size={18} weight="bold" aria-hidden /></span> : undefined}>
+              {p.reasons}
+            </LinkRow>
           </Card>
         </>
       )}
@@ -120,13 +126,16 @@ export const ProfileEdit = () => {
   const [quit, setQuit] = useState(quitDraft(app.quitAt ?? now, now));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const quitAt = quitAtOf(quit, now);
+  // На паузе даты нет: здесь меняются только цифры, начать заново можно с главного.
+  const paused = !app.quitAt;
+  const min = app.streaks.lastAt ? new Date(app.streaks.lastAt) : null;
+  const quitAt = paused ? null : quitAtOf(quit, now, min);
 
   const save = async () => {
     setBusy(true);
     setError(false);
     try {
-      await saveHabit({ ...(habit as Omit<HabitInput, 'quitAt'>), quitAt: quitAt!.toISOString() });
+      await saveHabit({ ...(habit as Omit<HabitUpdate, 'quitAt'>), quitAt: quitAt ? quitAt.toISOString() : null });
       go('profile');
     } catch {
       setError(true);
@@ -137,10 +146,12 @@ export const ProfileEdit = () => {
   return (
     <Screen title={t.profile.editTitle} tabbar={false} bottom={92}>
       <h1 className="mx-5 mt-2 text-[32px] font-extrabold leading-9 tracking-[-0.02em]">{t.profile.editTitle}</h1>
-      <div className="mt-7">
-        <div className="mx-5 mb-2 text-[17px] font-medium">{t.onboarding.quitTitle}</div>
-        <QuitFields value={quit} onChange={setQuit} now={now} allowNow={false} />
-      </div>
+      {!paused && (
+        <div className="mt-7">
+          <div className="mx-5 mb-2 text-[17px] font-medium">{t.onboarding.quitTitle}</div>
+          <QuitFields value={quit} onChange={setQuit} now={now} allowNow={false} min={min} />
+        </div>
+      )}
       <div className="mt-7">
         <HabitFields value={habit} onChange={setHabit} />
       </div>
@@ -150,7 +161,7 @@ export const ProfileEdit = () => {
         </p>
       )}
       <BottomBar>
-        <PrimaryButton className="w-full" disabled={busy || !habitValid(habit) || !quitAt} onClick={save}>
+        <PrimaryButton className="w-full" disabled={busy || !habitValid(habit) || (!paused && !quitAt)} onClick={save}>
           {t.common.save}
         </PrimaryButton>
       </BottomBar>

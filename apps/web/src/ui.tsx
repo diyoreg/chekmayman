@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShaderMount } from '@paper-design/shaders-react';
-import { BookOpen, Heartbeat, House, UsersThree } from '@phosphor-icons/react';
+import { BookOpen, CheckCircle, Heartbeat, House, UsersThree } from '@phosphor-icons/react';
 import { useT } from './i18n';
 import { FORM_FRAGMENT, formDark, formLight } from './form';
 import { SHAPE_BOX, shapePath, shapePoint } from './shape';
@@ -380,6 +380,26 @@ export const Switch = ({ checked, onChange, label }: { checked: boolean; onChang
       <span className={`absolute top-1 h-6 w-6 rounded-full bg-[var(--c-knob)] transition-[left] duration-200 ${checked ? 'left-[24px]' : 'left-1'}`} />
     </span>
   </button>
+);
+
+// ---------- Сообщение с отменой ----------
+
+/** Короткое сообщение над нижней панелью: что сделано и, если можно, «отменить». Само уходит через 6 с. */
+export const ToastView = ({ text, undo, aboveTabbar }: { text: string; undo?: { label: string; run: () => void }; aboveTabbar: boolean }) => (
+  <div
+    role="status"
+    aria-live="polite"
+    className="rise fixed inset-x-4 z-50 flex min-h-14 items-center gap-3 rounded-[20px] bg-[var(--c-card-2)] py-1.5 pl-5 pr-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.28)]"
+    style={{ bottom: `calc(var(--safe-bottom) + ${aboveTabbar ? 76 : 16}px)` }}
+  >
+    <CheckCircle size={22} weight="fill" color="var(--c-accent)" className="shrink-0" aria-hidden />
+    <span className="min-w-0 flex-1 text-[17px] font-semibold leading-[22px]">{text}</span>
+    {undo && (
+      <button onClick={undo.run} className="flex h-11 shrink-0 items-center rounded-full px-4 text-[17px] font-semibold text-[var(--c-accent)]">
+        {undo.label}
+      </button>
+    )}
+  </div>
 );
 
 // ---------- Нижняя панель ----------

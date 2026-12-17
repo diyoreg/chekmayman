@@ -25,8 +25,22 @@ const orbClip = async (page: Page) => {
   return { x, y: b.y, width: Math.min(w, b.x + b.width) - x, height: b.height };
 };
 
-// onb-N: шаг N первого запуска (?onboarding=1&step=N), остальные открываются через ?screen=.
-const SCREENS = ['home', 'onb-0', 'onb-1', 'onb-2', 'onb-3', 'calc', 'help', 'health', 'community', 'learn', 'article', 'profile', 'profile-edit', 'privacy'];
+// onb-N: шаг N первого запуска (?onboarding=1&step=N), варианты из VARIANTS, остальные через ?screen=.
+const SCREENS = [
+  'home', 'onb-0', 'onb-1', 'onb-2', 'onb-3', 'calc', 'help', 'health', 'community', 'learn', 'article', 'profile', 'profile-edit', 'privacy',
+  'home-history', 'home-paused', 'health-paused', 'calc-history', 'lapse', 'lapse-done', 'lapse-done-relapse', 'restart', 'reasons', 'profile-paused',
+];
+/** Состояния после срыва: history — были срывы, paused — снова курит, kind — какой срыв только что записан. */
+const VARIANTS: Record<string, string> = {
+  'home-history': 'screen=home&history=1&cravings=12',
+  'home-paused': 'screen=home&paused=1&cravings=12',
+  'health-paused': 'screen=health&paused=1',
+  'calc-history': 'screen=calc&history=1',
+  'lapse-done': 'screen=lapse-done&history=1',
+  'lapse-done-relapse': 'screen=lapse-done&paused=1&kind=relapse',
+  restart: 'screen=restart&paused=1',
+  'profile-paused': 'screen=profile&paused=1',
+};
 const LANGS = ['uz', 'uz-Cyrl', 'ru'] as const;
 const THEMES = ['dark', 'light'] as const;
 type Theme = (typeof THEMES)[number];
@@ -39,7 +53,7 @@ const settle = async (page: Page) => {
 };
 
 const open = async (page: Page, screen: string, theme: Theme, extra = '&static=1') => {
-  const where = screen.startsWith('onb-') ? `onboarding=1&step=${screen.slice(4)}` : `screen=${screen}`;
+  const where = screen.startsWith('onb-') ? `onboarding=1&step=${screen.slice(4)}` : (VARIANTS[screen] ?? `screen=${screen}`);
   await page.goto(`./?${where}&theme=${theme}${extra}`);
   await settle(page);
 };
@@ -176,9 +190,11 @@ for (const theme of THEMES) {
     test('home: текст на форме контрастен в любом кадре анимации (по пикселям)', async ({ page }) => {
         // Десятки снимков по кадрам: на загруженной машине дольше 30 секунд.
         test.setTimeout(120_000);
-      for (const frame of FRAMES) {
-        await open(page, 'home', theme, `&static=1&frame=${frame}`);
-        await expectContrast(page, `кадр ${frame}`);
+      for (const screen of ['home', 'home-paused']) {
+        for (const frame of FRAMES) {
+          await open(page, screen, theme, `&static=1&frame=${frame}`);
+          await expectContrast(page, `${screen}, кадр ${frame}`);
+        }
       }
     });
 
@@ -350,7 +366,7 @@ for (const theme of THEMES) {
       test('home, help и обложки: текст контрастен (по пикселям)', async ({ page }) => {
         // Десятки снимков по кадрам: на загруженной машине дольше 30 секунд.
         test.setTimeout(120_000);
-        for (const [screen, extra] of [['home', ''], ['help', '&breath=0.82&tick=73'], ['help', '&breath=1&tick=73']]) {
+        for (const [screen, extra] of [['home', ''], ['home-paused', ''], ['help', '&breath=0.82&tick=73'], ['help', '&breath=1&tick=73']]) {
           for (const frame of FRAMES) {
             await open(page, screen, theme, `&static=1&frame=${frame}${extra}`);
             await expectContrast(page, `${screen}${extra}, кадр ${frame}`);
