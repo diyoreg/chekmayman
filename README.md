@@ -15,8 +15,6 @@ npm run test:ui    # тесты экранов (Playwright, нужен Google Ch
 npm run build && npm start
 ```
 
-Ход работ: `progress.md`, план первого этапа: `PLAN-v0.1.md`.
-
 ## Лицензия
 
 Код открыт для чтения и изучения по [PolyForm Strict 1.0.0](LICENSE): некоммерческое использование

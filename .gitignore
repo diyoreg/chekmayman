@@ -6,6 +6,10 @@
 design/archive/
 design/v3-dark/
 
+# Рабочие заметки агента (ход работ, планы): только локально, в репозиторий не идут.
+progress.md
+PLAN-*.md
+
 node_modules/
 dist/
 test-results/
