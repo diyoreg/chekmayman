@@ -1,6 +1,7 @@
 {
   "name": "@chekmayman/core",
   "private": true,
+  "license": "PolyForm-Strict-1.0.0",
   "version": "0.1.0",
   "type": "module",
   "exports": {
