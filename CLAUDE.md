@@ -27,16 +27,20 @@ Telegram Mini App и бот для тех, кто бросает курить. �
 
 - `.env` в корне: `PROD_TELEGRAM_BOT_TOKEN`, `DEV_TELEGRAM_BOT_TOKEN`. Не в git, не в переписку и
   не в вывод команд.
-- Railway, проект `chekmayman`, регион EU West. Окружение `test`: тестовый бот. `production` создан,
-  но пуст до команды Диёра.
+- Railway, проект `chekmayman`, сервис `app`, регион EU West (`railway scale eu-west=1`). Окружение
+  `test`: бот @devchekmaymanbot, https://app-test-72b06f71.up.railway.app. `production` создан, но
+  пуст до команды Диёра. Конфиг-файла Railway нет: Railpack берёт `npm run build` и `npm start` из
+  корневого `package.json` (railway.json устарел и перестаёт читаться 01.01.2027).
+- Выкладка в test: `railway up -e test -s app --ci` (из локальной папки, без GitHub).
 - Переменные сервера: `BOT_TOKEN`, `PUBLIC_URL` (или `RAILWAY_PUBLIC_DOMAIN` от Railway),
   `WEBHOOK_SECRET` (необязательно, иначе выводится из токена), `PORT`, `STATIC_ROOT`.
   При запуске сервер сам ставит вебхук и кнопку меню бота.
 
 ## Правила
 
-- Git: локальные коммиты JOi делает сама, с конкретными путями (не `git add -A`). Push и выкладка
-  в Railway только по команде Диёра: репозиторий публичный, а push может уходить в деплой.
+- Git: локальные коммиты JOi делает сама, с конкретными путями (не `git add -A`). Push только по
+  команде Диёра: репозиторий публичный, а push может уходить в деплой. Выкладку в test JOi делает
+  сама, это часть подтверждённого плана.
 - Прод (окружение production и прод-бот) только по явному «да» Диёра.
 - Тексты на трёх языках: узбекский на латинице 1995 (мастер, ʻ U+02BB и ʼ U+02BC), узбекский на
   кириллице, русский. Бренд Chekmayman! латиницей во всех языках.
