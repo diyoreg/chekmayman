@@ -18,6 +18,7 @@
  * Контраст текста, тёмная: --c-label 17,9:1 и --c-label2 8,5:1 на фоне; --c-accent 11,0:1 на фоне, 10,0:1 на карточке.
  * Светлая: --c-label 16,5:1 на фоне, 18,7:1 на карточке; --c-label2 6,3:1 на фоне, 7,2:1 на карточке, 5,9:1 на заливке;
  * --c-accent 5,6:1 на фоне, 6,3:1 на карточке, 5,2:1 на заливке; белый на --c-accent 6,3:1.
+ * --c-danger (удаление данных): 7,8:1 на карточке в тёмной, 6,5:1 в светлой.
  * Выключенный переключатель к карточке: 3,2:1 в светлой, 3,7:1 в тёмной.
  * Текст на форме: не меньше 4,5:1, проверяется по пикселям.
  */
@@ -42,6 +43,8 @@
   --c-form-btn: #f2f5f3;
   --c-form-btn-text: #0a0c0b;
   --c-knob: #f2f5f3;
+  --c-danger: #ff8a80;
+  --c-field: #242a27;
   --safe-top: var(--content-top, calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
   --safe-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
@@ -62,6 +65,9 @@
   --c-chrome: rgba(11, 20, 16, 0.07);
   --c-form-btn: #ffffff;
   --c-knob: #ffffff;
+  --c-danger: #b3261e;
+  /* Поля ввода в светлой теме белые: заливка #e3eae4 на странице #eef2ee почти не видна. */
+  --c-field: #ffffff;
 }
 html.mock {
   --content-top: 100px;

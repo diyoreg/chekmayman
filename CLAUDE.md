@@ -10,15 +10,23 @@ Telegram Mini App и бот для тех, кто бросает курить. �
 - `progress.md`: источник правды о ходе работ. Прочитать в начале, дописать после законченной работы.
 - `apps/web`: Mini App (React 19, Vite 8, Tailwind 4, шейдер формы на Paper Shaders). Перенесён из
   прототипа `design/v3-dark` (он лежит только локально).
-- `apps/server`: Hono на Node 24: `/health`, вебхук бота `/bot` (grammY), раздача сборки Mini App.
-- `packages/core`: общий код: калькулятор, этапы, языки, тексты бота. Подключается исходниками
-  (TypeScript), сервер собирается esbuild в один файл.
+  Режимы: в Telegram (есть initData) данные с сервера; вне Telegram или `?demo=1` демо-пользователь
+  и замороженное время (снимки, тесты). Параметры: `?screen=`, `?onboarding=1&step=N`, `?lang=`,
+  `?theme=`, `?static=1`, `?mock=0`. Тексты в `src/i18n`: `uz.ts` мастер, `ru.ts` перевод, кириллица
+  транслитерацией (`cyr.ts`, правила в `packages/core/src/translit.ts`).
+- `apps/server`: Hono на Node 24: `/health`, `/api` (вход по initData, профиль, привычка, удаление),
+  вебхук бота `/bot` (grammY), раздача сборки Mini App. Миграции в `src/db/migrations.ts`
+  (только дописывать), применяются при запуске. Без `DATABASE_URL` локально база в памяти (PGlite).
+- `packages/core`: общий код: калькулятор, этапы, даты и склонения на трёх языках, транслитерация,
+  тексты бота, типы API. Схемы проверки (zod) отдельным входом `@chekmayman/core/schemas`, чтобы не
+  попадать в сборку Mini App. Подключается исходниками, сервер собирается esbuild в один файл.
 - Презентация с исследованием и решениями: https://claude.ai/artifact/2kenJ8TgVmGA5NZ2TYKSPH
 
 ## Команды
 
 - `npm install`: зависимости всех пакетов (npm workspaces).
-- `npm test`: Vitest во всех пакетах. `npm run test:ui`: Playwright для Mini App (около 5 минут).
+- `npm test`: Vitest во всех пакетах. `npm run typecheck`: TypeScript. `npm run test:ui`: Playwright
+  для Mini App (около 10 минут; при заставке экрана Mac Chrome тормозит кадры, тест плавности падает).
 - `npm run build`: сборка Mini App и сервера. `npm start`: сервер на `PORT` (по умолчанию 3000).
 - `npm run dev:web`: Mini App на 5192. Снимки экранов тестов: `apps/web/shots/` (не в git).
 - Порт 8765 занят мозгом JOi: локальные серверы на нём не запускать.

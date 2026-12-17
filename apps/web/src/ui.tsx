@@ -1,13 +1,12 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShaderMount } from '@paper-design/shaders-react';
 import { BookOpen, Heartbeat, House, UsersThree } from '@phosphor-icons/react';
-import { T } from './data';
+import { useT } from './i18n';
 import { FORM_FRAGMENT, formDark, formLight } from './form';
 import { SHAPE_BOX, shapePath, shapePoint } from './shape';
 import { ACCENT, useTheme } from './theme';
 
 export type Tab = 'home' | 'health' | 'help' | 'community' | 'learn';
-export type Script = 'lat' | 'cyr';
 
 const params = new URLSearchParams(location.search);
 export const STATIC = params.has('static');
@@ -124,7 +123,7 @@ export const Form = memo(({ pose, still, paused = false, speed = 1, frame = FRAM
   if (!WEBGL) return <FormFallback className={className} />;
   return (
     <ShaderMount
-      ref={mount}
+      ref={mount as never}
       className={className}
       fragmentShader={FORM_FRAGMENT}
       uniforms={uniforms}
@@ -229,7 +228,9 @@ const StatusIcons = () => (
   </svg>
 );
 
-export const MockChrome = ({ back }: { back?: boolean }) => (
+export const MockChrome = ({ back }: { back?: boolean }) => {
+  const t = useT();
+  return (
   <div data-mock aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-50 text-[var(--c-label)]">
     <div className="relative flex h-[54px] items-center justify-between px-8 pt-1">
       <span className="text-[17px] font-semibold">22:14</span>
@@ -243,7 +244,7 @@ export const MockChrome = ({ back }: { back?: boolean }) => (
         ) : (
           <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" /></svg>
         )}
-        {back ? T.lat.tg.back : T.lat.tg.close}
+        {back ? t.tg.back : t.tg.close}
       </span>
       <span className="flex h-8 w-12 items-center justify-center gap-[3px] rounded-full bg-[var(--c-chrome)] backdrop-blur-xl">
         <i className="h-1 w-1 rounded-full bg-current" />
@@ -253,7 +254,25 @@ export const MockChrome = ({ back }: { back?: boolean }) => (
     </div>
     <div className="fixed bottom-2 left-1/2 z-50 h-[5px] w-[134px] -translate-x-1/2 rounded-full bg-[var(--c-label)]" />
   </div>
-);
+  );
+};
+
+/** Кнопка «Назад» Telegram: показана, пока есть обработчик. Вне Telegram ничего не делает. */
+export const useBackButton = (onBack: (() => void) | null) => {
+  useEffect(() => {
+    const b = (window as any).Telegram?.WebApp?.BackButton;
+    if (!b || !onBack) {
+      b?.hide?.();
+      return;
+    }
+    b.onClick(onBack);
+    b.show();
+    return () => {
+      b.offClick(onBack);
+      b.hide();
+    };
+  }, [onBack]);
+};
 
 // ---------- Каркас экрана ----------
 
@@ -265,7 +284,8 @@ const TopEdge = ({ title, shown }: { title?: string; shown: boolean }) => (
     className={`pointer-events-none fixed inset-x-0 top-0 z-40 border-b bg-[var(--c-bg)] transition-opacity duration-200 ${shown ? 'border-[var(--c-hairline)] opacity-100' : 'border-transparent opacity-0'}`}
     style={{ height: 'calc(var(--safe-top) + 4px)' }}
   >
-    {title && <div className="absolute inset-x-0 top-[66px] text-center text-[17px] font-semibold">{title}</div>}
+    {/* Между кнопками Telegram «Назад» и «...»: длинное название обрезается, а не уходит под них. */}
+    {title && <div className="absolute left-[112px] right-[112px] top-[66px] truncate text-center text-[17px] font-semibold">{title}</div>}
   </div>
 );
 
@@ -308,8 +328,8 @@ export const Card = ({ children, className = '' }: { children: ReactNode; classN
   <div className={`mx-4 rounded-[24px] bg-[var(--c-card)] ${className}`}>{children}</div>
 );
 
-export const SectionHead = ({ children, action }: { children: ReactNode; action?: ReactNode }) => (
-  <div className="mx-5 mb-3 mt-9 flex min-h-[28px] items-end justify-between">
+export const SectionHead = ({ children, action, first = false }: { children: ReactNode; action?: ReactNode; first?: boolean }) => (
+  <div className={`mx-5 mb-3 ${first ? 'mt-3' : 'mt-9'} flex min-h-[28px] items-end justify-between`}>
     <h2 className="text-[24px] font-bold leading-7 tracking-[-0.01em]">{children}</h2>
     {action}
   </div>
@@ -329,14 +349,15 @@ export const Bar = ({ value, className = '' }: { value: number; className?: stri
   </div>
 );
 
-type Btn = { children: ReactNode; onClick?: () => void; className?: string };
+type Btn = { children: ReactNode; onClick?: () => void; className?: string; disabled?: boolean };
 
 /** Главная кнопка. calm: тональная, пока действие не хочется подсказывать; в акцент переходит плавно. */
-export const PrimaryButton = ({ children, onClick, className = '', calm = false }: Btn & { calm?: boolean }) => (
+export const PrimaryButton = ({ children, onClick, className = '', calm = false, disabled = false }: Btn & { calm?: boolean }) => (
   <button
     onClick={onClick}
+    disabled={disabled}
     data-calm={calm ? '1' : '0'}
-    className={`flex h-14 items-center justify-center gap-2 rounded-full px-6 text-[17px] font-bold transition-colors duration-700 ${calm ? 'bg-[var(--c-fill)] text-[var(--c-label)]' : 'bg-[var(--c-accent)] text-[var(--c-on-accent)]'} ${className}`}
+    className={`flex h-14 items-center justify-center gap-2 rounded-full px-6 text-[17px] font-bold transition-colors duration-700 ${disabled ? 'bg-[var(--c-fill-strong)] text-[var(--c-label)] opacity-60' : calm ? 'bg-[var(--c-fill)] text-[var(--c-label)]' : 'bg-[var(--c-accent)] text-[var(--c-on-accent)]'} ${className}`}
   >
     {children}
   </button>
@@ -371,8 +392,8 @@ export const Switch = ({ checked, onChange, label }: { checked: boolean; onChang
  * Четыре вкладки и в центре действие «Yordam»: маленькая галька того же силуэта, что живая форма,
  * открывает экран тяги поверх. Активную вкладку отмечают полоска над иконкой, залитая иконка и вес подписи.
  */
-export const AppTabbar = ({ active, onTab, script = 'lat' }: { active: Tab; onTab: (t: Tab) => void; script?: Script }) => {
-  const L = T[script].tabs;
+export const AppTabbar = ({ active, onTab }: { active: Tab; onTab: (t: Tab) => void }) => {
+  const L = useT().tabs;
   const item = (t: Tab, Icon: typeof House, label: string) => {
     const on = active === t;
     return (

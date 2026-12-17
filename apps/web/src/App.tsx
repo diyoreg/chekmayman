@@ -1,19 +1,26 @@
-import { useEffect, useState, type JSX } from 'react';
-import { Article, Calc, Community, Health, Help, Home, Learn, Setup } from './screens';
-import { AppTabbar, MockChrome, STATIC, type Script, type Tab } from './ui';
+import { useCallback, useEffect, useState, type JSX } from 'react';
+import { Article, Calc, Community, Health, Help, Home, Learn } from './screens';
+import { Onboarding } from './onboarding';
+import { Privacy, Profile, ProfileEdit } from './profile';
+import { AppTabbar, MockChrome, Pebble, PrimaryButton, Screen, useBackButton, type Tab } from './ui';
 import { initTheme } from './theme';
+import { useT } from './i18n';
+import { start, useApp } from './store';
 
-type ScreenId = Tab | 'setup' | 'calc' | 'article';
+type ScreenId = Tab | 'calc' | 'article' | 'profile' | 'profile-edit' | 'privacy';
 
-const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; back?: boolean; script?: Script }> = {
+/** Экраны: вкладка в нижней панели и куда ведёт «Назад» Telegram. */
+const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: ScreenId | 'last-tab' }> = {
   home: { view: Home, tab: 'home' },
-  setup: { view: Setup, back: true },
-  calc: { view: Calc, tab: 'home', back: true, script: 'cyr' },
-  help: { view: Help, back: true },
+  calc: { view: Calc, tab: 'home', parent: 'home' },
+  help: { view: Help, parent: 'last-tab' },
   health: { view: Health, tab: 'health' },
   community: { view: Community, tab: 'community' },
   learn: { view: Learn, tab: 'learn' },
-  article: { view: Article, tab: 'learn', back: true },
+  article: { view: Article, tab: 'learn', parent: 'learn' },
+  profile: { view: Profile, parent: 'home' },
+  'profile-edit': { view: ProfileEdit, parent: 'profile' },
+  privacy: { view: Privacy, parent: 'profile' },
 };
 
 const params = new URLSearchParams(location.search);
@@ -21,34 +28,93 @@ const tg = (window as any).Telegram?.WebApp;
 const inTelegram = !!tg?.platform && tg.platform !== 'unknown';
 // Нарисованные шапка и кнопки Telegram нужны только вне Telegram (снимки, браузер). ?mock=0 и ?mock=1 перекрывают.
 const MOCK = params.get('mock') === '1' || (params.get('mock') !== '0' && !inTelegram);
+const STATIC_PARAM = params.has('static');
 
 // До первой отрисовки: от этих классов зависят отступы, по которым экраны меряют шапку.
 document.documentElement.classList.toggle('mock', MOCK);
-document.documentElement.classList.toggle('static', STATIC);
+document.documentElement.classList.toggle('static', STATIC_PARAM);
+
+const Loading = () => {
+  const t = useT();
+  return (
+    <main className="flex min-h-dvh items-center justify-center" aria-busy>
+      <Pebble size={56} />
+      <span className="sr-only">{t.common.loading}</span>
+    </main>
+  );
+};
+
+const Failed = () => {
+  const t = useT();
+  return (
+    <Screen tabbar={false}>
+      <div className="mx-6 flex min-h-[60dvh] flex-col items-center justify-center text-center">
+        <Pebble size={56} />
+        <p role="alert" className="mt-6 text-[20px] font-semibold leading-7">{t.common.error}</p>
+        <PrimaryButton className="mt-6 w-full" onClick={start}>{t.common.retry}</PrimaryButton>
+      </div>
+    </Screen>
+  );
+};
 
 export default function App() {
-  const [screen, setScreen] = useState<ScreenId>((params.get('screen') as ScreenId) || 'home');
+  const { phase } = useApp();
+  const [screen, setScreen] = useState<ScreenId>(() => {
+    const p = params.get('screen') as ScreenId;
+    return p in SCREENS ? p : 'home';
+  });
+  const [lastTab, setLastTab] = useState<Tab>('home');
 
   useEffect(() => {
     // Тема: шапка, фон и нижняя панель Telegram красятся в цвет приложения и следят за themeChanged.
     tg?.ready?.();
+    tg?.expand?.();
     initTheme();
+    start();
     const onGo = (e: Event) => setScreen((e as CustomEvent).detail);
     window.addEventListener('go', onGo);
-    return () => window.removeEventListener('go', onGo);
+    // Пункт «Настройки» в меню Telegram ведёт в профиль.
+    const toProfile = () => setScreen('profile');
+    tg?.SettingsButton?.onClick?.(toProfile);
+    tg?.SettingsButton?.show?.();
+    return () => {
+      window.removeEventListener('go', onGo);
+      tg?.SettingsButton?.offClick?.(toProfile);
+    };
   }, []);
 
   useEffect(() => {
     scrollTo(0, 0);
+    const tab = SCREENS[screen]?.tab;
+    if (tab) setLastTab(tab);
   }, [screen]);
 
+  // После удаления данных и нового первого запуска человек попадает на главный экран.
+  useEffect(() => {
+    if (phase === 'onboarding') setScreen('home');
+  }, [phase]);
+
   const s = SCREENS[screen] ?? SCREENS.home;
+  const parent = s.parent === 'last-tab' ? lastTab : s.parent;
+  const back = useCallback(() => parent && setScreen(parent), [parent]);
+  useBackButton(phase === 'app' && parent ? back : null);
+
+  if (phase === 'loading') return <Loading />;
+  if (phase === 'error') return <Failed />;
+  if (phase === 'onboarding')
+    return (
+      <>
+        <Onboarding />
+        {MOCK && <MockChrome back />}
+      </>
+    );
+
   const View = s.view;
   return (
     <>
       <View key={screen} />
-      {s.tab && <AppTabbar active={s.tab} onTab={(t) => setScreen(t)} script={s.script} />}
-      {MOCK && <MockChrome back={s.back} />}
+      {s.tab && <AppTabbar active={s.tab} onTab={(t) => setScreen(t)} />}
+      {MOCK && <MockChrome back={!!s.parent} />}
     </>
   );
 }

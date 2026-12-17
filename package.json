@@ -3,14 +3,21 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "workspaces": ["packages/core", "apps/web", "apps/server"],
-  "engines": { "node": ">=24" },
+  "workspaces": [
+    "packages/core",
+    "apps/web",
+    "apps/server"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "npm run build -w @chekmayman/web && npm run build -w @chekmayman/server",
     "start": "node apps/server/dist/index.js",
     "dev:web": "npm run dev -w @chekmayman/web",
     "dev:server": "npm run dev -w @chekmayman/server",
     "test": "npm test --workspaces --if-present",
-    "test:ui": "npm run test:ui -w @chekmayman/web"
+    "test:ui": "npm run test:ui -w @chekmayman/web",
+    "typecheck": "tsc -p packages/core && tsc -p apps/server && tsc -p apps/web"
   }
 }

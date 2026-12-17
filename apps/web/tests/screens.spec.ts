@@ -25,7 +25,9 @@ const orbClip = async (page: Page) => {
   return { x, y: b.y, width: Math.min(w, b.x + b.width) - x, height: b.height };
 };
 
-const SCREENS = ['home', 'setup', 'calc', 'help', 'health', 'community', 'learn', 'article'];
+// onb-N: шаг N первого запуска (?onboarding=1&step=N), остальные открываются через ?screen=.
+const SCREENS = ['home', 'onb-0', 'onb-1', 'onb-2', 'onb-3', 'calc', 'help', 'health', 'community', 'learn', 'article', 'profile', 'profile-edit', 'privacy'];
+const LANGS = ['uz', 'uz-Cyrl', 'ru'] as const;
 const THEMES = ['dark', 'light'] as const;
 type Theme = (typeof THEMES)[number];
 const BG: Record<Theme, string> = { dark: '#0a0c0b', light: '#eef2ee' };
@@ -37,7 +39,8 @@ const settle = async (page: Page) => {
 };
 
 const open = async (page: Page, screen: string, theme: Theme, extra = '&static=1') => {
-  await page.goto(`./?screen=${screen}&theme=${theme}${extra}`);
+  const where = screen.startsWith('onb-') ? `onboarding=1&step=${screen.slice(4)}` : `screen=${screen}`;
+  await page.goto(`./?${where}&theme=${theme}${extra}`);
   await settle(page);
 };
 
@@ -53,7 +56,8 @@ const layoutProblems = (page: Page) =>
     if (document.documentElement.scrollWidth > window.innerWidth) out.push('горизонтальная прокрутка');
     document.querySelectorAll('body *').forEach((el) => {
       const e = el as HTMLElement;
-      if (e.closest('[data-mock]') || e.classList.contains('sr-only') || !e.childNodes.length) return;
+      // Название в шапке при прокрутке обрезается многоточием намеренно: место между кнопками Telegram.
+      if (e.closest('[data-mock], [data-top-edge]') || e.classList.contains('sr-only') || !e.childNodes.length) return;
       const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
       if (!hasText) return;
       const cs = getComputedStyle(e);
@@ -168,6 +172,8 @@ for (const theme of THEMES) {
     // ---------- Живая форма ----------
 
     test('home: текст на форме контрастен в любом кадре анимации (по пикселям)', async ({ page }) => {
+        // Десятки снимков по кадрам: на загруженной машине дольше 30 секунд.
+        test.setTimeout(120_000);
       for (const frame of FRAMES) {
         await open(page, 'home', theme, `&static=1&frame=${frame}`);
         await expectContrast(page, `кадр ${frame}`);
@@ -175,6 +181,8 @@ for (const theme of THEMES) {
     });
 
     test('help: текст на форме контрастен на вдохе и на выдохе, в каждой фазе (по пикселям)', async ({ page }) => {
+        // Десятки снимков по кадрам: на загруженной машине дольше 30 секунд.
+        test.setTimeout(120_000);
       // Секунды 65, 69 и 73: «Nafas oling», «Ushlab turing» и самая длинная подпись «Nafas chiqaring».
       for (const breath of [0.82, 1]) {
         for (const tick of [65, 69, 73]) {
@@ -326,15 +334,20 @@ for (const theme of THEMES) {
     test.describe('Android 360×800', () => {
       test.use({ viewport: { width: 360, height: 800 } });
 
+      // Русский длиннее узбекского: вёрстка проверяется на всех трёх языках.
       for (const screen of SCREENS) {
-        test(`${screen}: вёрстка и снимок`, async ({ page }) => {
-          await open(page, screen, theme);
-          expect(await layoutProblems(page)).toEqual([]);
-          await page.screenshot({ path: `shots/360/${theme}-${screen}.png` });
-        });
+        for (const lang of LANGS) {
+          test(`${screen} ${lang}: вёрстка и снимок`, async ({ page }) => {
+            await open(page, screen, theme, `&static=1&lang=${lang}`);
+            expect(await layoutProblems(page)).toEqual([]);
+            await page.screenshot({ path: `shots/360/${theme}-${screen}-${lang}.png` });
+          });
+        }
       }
 
       test('home, help и обложки: текст контрастен (по пикселям)', async ({ page }) => {
+        // Десятки снимков по кадрам: на загруженной машине дольше 30 секунд.
+        test.setTimeout(120_000);
         for (const [screen, extra] of [['home', ''], ['help', '&breath=0.82&tick=73'], ['help', '&breath=1&tick=73']]) {
           for (const frame of FRAMES) {
             await open(page, screen, theme, `&static=1&frame=${frame}${extra}`);

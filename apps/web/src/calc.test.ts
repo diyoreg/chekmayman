@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { currentStage, dayMonth, duration, elapsed, fmt, fmtShort, perYear, sinceQuit, stageEnd, whileSmoking } from '@chekmayman/core';
-import { HABIT, NOW, QUIT_AT, STAGES, T } from './data';
+import { STAGES, currentStage, dayMonth, duration, elapsed, fmt, fmtShort, perYear, sinceQuit, stageEnd, stageKey, whileSmoking } from '@chekmayman/core';
+import { HABIT, NOW, QUIT_AT } from './data';
+import { DICTS } from './i18n';
+
+const title = (s: (typeof STAGES)[number]) => `${s.n} ${s.unit}`;
 
 const NB = ' ';
 
@@ -59,13 +62,13 @@ describe('этапы', () => {
   it('на 21-й день пройдено 13 этапов, текущий 1 oy: 70%, осталось 9 дней', () => {
     const c = currentStage(STAGES, QUIT_AT, NOW);
     expect(c.passed).toBe(13);
-    expect(STAGES.at(c.index)?.title).toBe('1 oy');
+    expect(title(STAGES[c.index])).toBe('1 oy');
     expect(Math.floor(c.fraction * 100)).toBe(70);
     expect(c.daysLeft).toBe(9);
   });
 
   it('месяцы считаются по календарю: 2 oy 25-yanvar, 3 oy 25-fevral, 6 oy 25-may', () => {
-    const at = (title: string) => dayMonth(stageEnd(QUIT_AT, STAGES.find((s) => s.title === title)!));
+    const at = (name: string) => dayMonth(stageEnd(QUIT_AT, STAGES.find((s) => title(s) === name)!));
     expect(at('1 oy')).toBe('25-dekabr');
     expect(at('2 oy')).toBe('25-yanvar');
     expect(at('3 oy')).toBe('25-fevral');
@@ -97,16 +100,38 @@ describe('формат', () => {
 
 // ---------- Тексты ----------
 
-const collect = (v: unknown, out: string[] = []): string[] => {
+// Образцы аргументов для функций-текстов по их пути в словаре; остальные получают числа.
+const SAMPLES: Record<string, unknown[][]> = {
+  'home.from': [[new Date('2026-11-25T13:00:00Z')]],
+  'stage.title': [[1, 'soat'], [2, 'oy'], [5, 'yil']],
+  'help.left': [['4:55']],
+};
+
+const collect = (v: unknown, out: string[] = [], path = ''): string[] => {
   if (typeof v === 'string') out.push(v);
-  else if (typeof v === 'function') out.push(String((v as (...a: number[]) => string)(1, 2, 3)));
-  else if (v && typeof v === 'object') Object.values(v).forEach((x) => collect(x, out));
+  else if (typeof v === 'function') {
+    for (const args of SAMPLES[path] ?? [[1, 2, 3], [21, 15000, 5]]) out.push(String((v as (...a: unknown[]) => unknown)(...args)));
+  } else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => collect(x, out, path ? `${path}.${k}` : k));
   return out;
 };
 
 describe('тексты интерфейса', () => {
-  const lat = collect(T.lat).concat(STAGES.map((s) => s.text));
-  const all = lat.concat(collect(T.cyr));
+  const lat = collect(DICTS.uz);
+  const cyr = collect(DICTS['uz-Cyrl']);
+  const ru = collect(DICTS.ru);
+  const all = [...lat, ...cyr, ...ru];
+
+  it('у каждого текста есть все три языка и ни один не пустой', () => {
+    const keys = (v: unknown, path = ''): string[] =>
+      v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => keys(x, `${path}.${k}`)) : [path];
+    expect(keys(DICTS.ru)).toEqual(keys(DICTS.uz));
+    expect(keys(DICTS['uz-Cyrl'])).toEqual(keys(DICTS.uz));
+    expect(all.filter((s) => !s.trim())).toEqual([]);
+  });
+
+  it('у всех 24 этапов есть описание на трёх языках', () => {
+    for (const d of Object.values(DICTS)) expect(STAGES.filter((s) => !d.stage.text[stageKey(s)])).toEqual([]);
+  });
 
   it('нет интерпунктов (средних точек)', () => {
     expect(all.filter((s) => /[\u00b7\u2022\u2219]/.test(s))).toEqual([]);
@@ -124,7 +149,12 @@ describe('тексты интерфейса', () => {
     expect(all.filter((s) => /\d \d{3}/.test(s))).toEqual([]);
   });
 
-  it('в кириллице нет латинских букв-двойников', () => {
-    expect(collect(T.cyr).filter((s) => /[a-zA-Z]/.test(s))).toEqual([]);
+  it('в кириллице и русском нет латинских букв, кроме бренда и источников', () => {
+    const strip = (s: string) => s.replace(/Chekmayman!?|Telegram(?: ID)?|Garvey|Cosgrove|Juliano|HSE/g, '');
+    expect([...cyr, ...ru].map(strip).filter((s) => /[a-zA-Z]/.test(s))).toEqual([]);
+  });
+
+  it('в латинице нет кириллицы', () => {
+    expect(lat.filter((s) => /[а-яёўқғҳ]/i.test(s))).toEqual([]);
   });
 });
