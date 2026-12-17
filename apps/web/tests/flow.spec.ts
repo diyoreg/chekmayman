@@ -70,9 +70,15 @@ type Call = { method: string; path: string; body: any; auth: string | null };
 const NOW = '2026-12-17T10:00:00.000Z';
 const NO_STREAKS = { pastMs: 0, bestMs: 0, count: 0, lastAt: null };
 
+/** Технические работы на подменённом сервере: тест включает и выключает. */
+const maintenance = { on: false };
+
 const fakeServer = async (page: Page, initial: { user: any; habit: any; streaks?: any } = { user: null, habit: null }, chatUrl: string | null = null) => {
+  maintenance.on = false;
   const calls: Call[] = [];
   let me = structuredClone({ streaks: NO_STREAKS, ...initial });
+  // Профиль как на сервере: часовой пояс и уведомления по умолчанию.
+  if (me.user) me.user = { tz: 'Asia/Tashkent', notifyStages: true, checkinAt: null, ...me.user };
   let undo: any = null;
   await page.route('**/api/**', async (route: Route) => {
     const req = route.request();
@@ -80,14 +86,14 @@ const fakeServer = async (page: Page, initial: { user: any; habit: any; streaks?
     const body = req.postData() ? JSON.parse(req.postData()!) : null;
     calls.push({ method: req.method(), path, body, auth: req.headers().authorization ?? null });
     const json = (status: number, data: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
-    if (path === '/auth') return json(200, { token: 'T', ...me, chatUrl });
+    if (path === '/auth') return json(200, { token: 'T', ...me, chatUrl, botUsername: 'chek_test_bot', ...(maintenance.on ? { maintenance: true } : {}) });
     if (req.headers().authorization !== 'Bearer T') return json(401, { error: 'unauthorized' });
     if (path === '/onboarding') {
-      me = { user: { lang: body.lang, createdAt: '2026-12-17T00:00:00Z' }, habit: body.habit, streaks: NO_STREAKS };
+      me = { user: { lang: body.lang, createdAt: '2026-12-17T00:00:00Z', tz: body.tz, notifyStages: true, checkinAt: null }, habit: body.habit, streaks: NO_STREAKS };
       return json(201, me);
     }
     if (path === '/me' && req.method() === 'PATCH') {
-      me.user.lang = body.lang;
+      Object.assign(me.user, body);
       return json(200, me);
     }
     if (path === '/habit') {
@@ -167,6 +173,7 @@ test('первый запуск: язык из Telegram, три согласия
   expect(sent.auth).toBe('Bearer T');
   expect(sent.body).toEqual({
     lang: 'ru',
+    tz: 'Asia/Tashkent',
     consent: { health: true, transfer: true, adult: true },
     habit: { perDay: 19, packPrice: 25000, packSize: 20, years: 5.5, quitAt: '2026-12-14T10:00:00.000Z' },
   });
@@ -245,7 +252,7 @@ test('истёкшая сессия: вход заново по initData и по
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/auth') {
       auths++;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: `T${auths}`, user: { lang: 'ru', createdAt: '' }, habit: HABIT }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: `T${auths}`, user: { lang: 'ru', createdAt: '', tz: 'Asia/Tashkent' }, habit: HABIT }) });
     }
     // Первый токен «истёк».
     if (route.request().headers().authorization === 'Bearer T1') return route.fulfill({ status: 401, body: '{}' });
@@ -454,4 +461,65 @@ test('все этапы: 24 со значками, пройденные отме
   await expect(page.getByText('Текущий этап', { exact: true })).toHaveCount(1);
   await page.evaluate(() => (window as any).__pressBack());
   await expect(page.getByRole('heading', { name: 'Здоровье', level: 1 })).toBeVisible();
+});
+
+// ---------- Этап 3: бот и уведомления ----------
+
+test('уведомления в профиле: поздравления, вечерний вопрос и его время уходят на сервер', async ({ page }) => {
+  await telegram(page, 'ru');
+  const calls = await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=profile');
+  const stages = page.getByRole('switch', { name: 'Поздравления с этапами' });
+  const checkin = page.getByRole('switch', { name: 'Вечерний вопрос' });
+  await expect(stages).toHaveAttribute('aria-checked', 'true');
+  await expect(checkin).toHaveAttribute('aria-checked', 'false');
+
+  await checkin.click();
+  await expect(checkin).toHaveAttribute('aria-checked', 'true');
+  expect(calls.findLast((c) => c.method === 'PATCH')?.body).toEqual({ checkinAt: '21:00' });
+  // Время уходит одним запросом, когда значение установилось.
+  const before = calls.length;
+  await page.getByLabel('Время вопроса').fill('20:30');
+  await expect.poll(() => calls.findLast((c) => c.method === 'PATCH')?.body).toEqual({ checkinAt: '20:30' });
+  expect(calls.slice(before).filter((c) => c.method === 'PATCH')).toHaveLength(1);
+
+  // Строка нажимается целиком, не только переключатель.
+  await page.getByText('Вечерний вопрос').click();
+  await expect(checkin).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByLabel('Время вопроса')).toHaveCount(0);
+
+  await stages.click();
+  await expect(stages).toHaveAttribute('aria-checked', 'false');
+  expect(calls.findLast((c) => c.method === 'PATCH')?.body).toEqual({ notifyStages: false });
+});
+
+test('часовой пояс: при первом запуске уходит пояс устройства, при переезде поправляется сам', async ({ page }) => {
+  await telegram(page, 'ru');
+  const calls = await fakeServer(page, { ...RETURNING, user: { ...RETURNING.user, tz: 'Europe/Moscow' } });
+  await page.goto('./?static=1');
+  await expect(page.getByText('Вы не курите')).toBeVisible();
+  await expect.poll(() => calls.find((c) => c.method === 'PATCH')?.body).toEqual({ tz: 'Asia/Tashkent' });
+});
+
+test('технические работы: заглушка вместо приложения, «Повторить» пускает после окончания', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  maintenance.on = true;
+  await page.goto('./?static=1');
+  await expect(page.getByRole('heading', { name: 'Идут технические работы' })).toBeVisible();
+  await expect(page.getByText('Дни без сигарет считаются как обычно. Загляните чуть позже.')).toBeVisible();
+  maintenance.on = false;
+  await next(page, 'Повторить');
+  await expect(page.getByText('Вы не курите')).toBeVisible();
+});
+
+test('«Поделиться результатом» открывает окно Telegram со ссылкой на бота', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW));
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=health');
+  await page.getByRole('button', { name: 'Поделиться результатом' }).click();
+  const url = decodeURIComponent(await page.evaluate(() => (window as any).__tg.opened));
+  expect(url).toContain('https://t.me/share/url?url=https://t.me/chek_test_bot');
+  expect(url).toContain('без сигарет. Позади 8 из 24 этапов восстановления.');
 });

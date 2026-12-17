@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShaderMount } from '@paper-design/shaders-react';
 import { BookOpen, CheckCircle, Heartbeat, House, UsersThree } from '@phosphor-icons/react';
 import { useT } from './i18n';
@@ -374,13 +374,28 @@ export const IconTile = ({ children, size = 44 }: { children: ReactNode; size?: 
 );
 
 /** Переключатель-капсула с ролью switch. Выключенная дорожка видна на карточке не хуже 3:1. */
-export const Switch = ({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) => (
-  <button role="switch" aria-checked={checked} aria-label={label} onClick={onChange} className="flex h-11 w-[60px] shrink-0 items-center justify-center">
-    <span className={`relative h-8 w-[52px] rounded-full transition-colors duration-200 ${checked ? 'bg-[var(--c-accent)]' : 'bg-[var(--c-switch-off)]'}`}>
-      <span className={`absolute top-1 h-6 w-6 rounded-full bg-[var(--c-knob)] transition-[left] duration-200 ${checked ? 'left-[24px]' : 'left-1'}`} />
-    </span>
-  </button>
+/** Дорожка переключателя: только рисунок, нажимается вся строка (ToggleRow). */
+const SwitchTrack = ({ checked }: { checked: boolean }) => (
+  <span aria-hidden className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200 ${checked ? 'bg-[var(--c-accent)]' : 'bg-[var(--c-switch-off)]'}`}>
+    <span className={`absolute top-1 h-6 w-6 rounded-full bg-[var(--c-knob)] transition-[left] duration-200 ${checked ? 'left-[24px]' : 'left-1'}`} />
+  </span>
 );
+
+/** Строка с переключателем, как строки выбора: название, пояснение под ним, справа switch; нажимается целиком. */
+export const ToggleRow = ({ title, note, checked, onChange, first }: { title: string; note: string; checked: boolean; onChange: () => void; first?: boolean }) => {
+  const id = useId();
+  return (
+    <button role="switch" aria-checked={checked} aria-labelledby={`${id}t`} aria-describedby={`${id}n`} onClick={onChange} className="block w-full px-5 text-left active:bg-[var(--c-card-2)]">
+      <span className={`flex min-h-[56px] items-center gap-3 py-3 ${first ? '' : 'border-t-2 border-[var(--c-bg)]'}`}>
+        <span className="min-w-0 flex-1">
+          <span id={`${id}t`} className="block text-[17px] font-semibold leading-[23px]">{title}</span>
+          <span id={`${id}n`} className="mt-0.5 block text-pretty text-[15px] leading-5 text-[var(--c-label2)]">{note}</span>
+        </span>
+        <SwitchTrack checked={checked} />
+      </span>
+    </button>
+  );
+};
 
 // ---------- Сообщение с отменой ----------
 

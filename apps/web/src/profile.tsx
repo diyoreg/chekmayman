@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CaretRight, ChatCircleText, Trash } from '@phosphor-icons/react';
-import { LANGS, dayMonthText, fmt, timeText, type HabitUpdate } from '@chekmayman/core';
+import { CHECKIN_DEFAULT, LANGS, dayMonthText, fmt, timeText, type HabitUpdate } from '@chekmayman/core';
 import { HabitFields, QuitFields, habitDraft, habitValid, quitAtOf, quitDraft } from './fields';
 import { LANG_NAMES, useLang, useT } from './i18n';
 import { CheckRow } from './onboarding';
-import { deleteAll, getApp, saveHabit, saveLang, useApp, useNow } from './store';
-import { BottomBar, Card, HeadLink, LargeTitle, PrimaryButton, Screen, SectionHead } from './ui';
+import { askWriteAccess, deleteAll, getApp, saveHabit, saveLang, saveNotify, useApp, useNow, type Notify } from './store';
+import { BottomBar, Card, HeadLink, LargeTitle, PrimaryButton, Screen, SectionHead, ToggleRow } from './ui';
 
 const go = (screen: string) => window.dispatchEvent(new CustomEvent('go', { detail: screen }));
 const tg = () => (window as any).Telegram?.WebApp;
@@ -30,6 +30,34 @@ const LinkRow = ({ children, onClick, icon, first }: { children: React.ReactNode
   </button>
 );
 
+/**
+ * Время вечернего вопроса. Колесо iPhone и поле Chrome шлют изменения на каждый шаг, поэтому
+ * сохраняем, когда значение постоит 700 мс или поле потеряет фокус.
+ */
+const TimeRow = ({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => void }) => {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const ok = /^\d\d:\d\d$/.test(v) && v !== value;
+  useEffect(() => {
+    if (!ok) return;
+    const id = setTimeout(() => onSave(v), 700);
+    return () => clearTimeout(id);
+  }, [v, value]);
+  return (
+    <label className="mx-5 flex min-h-14 items-center justify-between gap-3 border-t-2 border-[var(--c-bg)] py-2">
+      <span className="text-[17px] text-[var(--c-label2)]">{label}</span>
+      <input
+        type="time"
+        aria-label={label}
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => ok && onSave(v)}
+        className="h-11 min-w-0 rounded-full bg-[var(--c-fill)] px-4 text-[17px] font-bold text-[var(--c-label)] outline-none focus:ring-2 focus:ring-[var(--c-accent)]"
+      />
+    </label>
+  );
+};
+
 const Row = ({ k, v, first }: { k: string; v: string; first?: boolean }) => (
   <div className={`flex min-h-[52px] items-center justify-between gap-3 py-3 ${first ? '' : 'border-t-2 border-[var(--c-bg)]'}`}>
     <span className="text-[17px] text-[var(--c-label2)]">{k}</span>
@@ -41,9 +69,23 @@ export const Profile = () => {
   const t = useT();
   const p = t.profile;
   const lang = useLang();
-  const { habit, quitAt, reasons } = useApp();
+  const { habit, quitAt, reasons, notify } = useApp();
   const now = useNow(60_000);
   const [error, setError] = useState(false);
+  // Ответ на переключатели уведомлений показываем прямо под ними, а не внизу экрана.
+  const [notifyMsg, setNotifyMsg] = useState<'denied' | 'error' | null>(null);
+
+  // Включая что-то, сначала убеждаемся, что боту можно писать человеку.
+  const changeNotify = async (patch: Partial<Notify>) => {
+    setNotifyMsg(null);
+    const enabling = patch.notifyStages === true || (patch.checkinAt !== undefined && patch.checkinAt !== null && !notify.checkinAt);
+    if (enabling && !(await askWriteAccess())) return setNotifyMsg('denied');
+    try {
+      await saveNotify(patch);
+    } catch {
+      setNotifyMsg('error');
+    }
+  };
 
   const pickLang = async (l: typeof lang) => {
     setError(false);
@@ -84,6 +126,23 @@ export const Profile = () => {
             </LinkRow>
           </Card>
         </>
+      )}
+
+      <SectionHead>{p.notify}</SectionHead>
+      <Card className="py-1">
+        <ToggleRow first title={p.notifyStages} note={p.notifyStagesNote} checked={notify.notifyStages} onChange={() => changeNotify({ notifyStages: !notify.notifyStages })} />
+        <ToggleRow title={p.checkin} note={p.checkinNote} checked={!!notify.checkinAt} onChange={() => changeNotify({ checkinAt: notify.checkinAt ? null : CHECKIN_DEFAULT })} />
+        {notify.checkinAt && <TimeRow label={p.checkinTime} value={notify.checkinAt} onSave={(v) => changeNotify({ checkinAt: v })} />}
+      </Card>
+      {notifyMsg === 'denied' && (
+        <p role="status" className="mx-5 mt-3 text-[15px] leading-5 text-[var(--c-label)]">
+          {p.writeDenied}
+        </p>
+      )}
+      {notifyMsg === 'error' && (
+        <p role="alert" className="mx-5 mt-3 text-[15px] font-medium text-[var(--c-danger)]">
+          {t.common.error}
+        </p>
       )}
 
       <SectionHead>{p.lang}</SectionHead>

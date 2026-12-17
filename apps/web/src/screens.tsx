@@ -8,7 +8,7 @@ import {
   CheckCircle,
   CigaretteSlash,
   ClockCounterClockwise,
-  Export,
+  ShareFat,
   FirstAidKit,
   MoonStars,
   Scales,
@@ -21,7 +21,7 @@ import { RECORDS } from './data';
 import { useLang, useT, type Dict } from './i18n';
 import { getApp, recordCraving, saveHabit, showToast, useApp, useNow } from './store';
 import { LINE_ICONS, STAGE_ICONS } from './stageIcons';
-import { Bar, Card, Cover, HeadLink, IconTile, LargeTitle, LightButton, Orb, POSE_BREATH, poseProgress, PrimaryButton, Screen, SectionHead, STATIC, Switch, Tick, BottomBar } from './ui';
+import { Bar, Card, Cover, HeadLink, IconTile, LargeTitle, LightButton, Orb, POSE_BREATH, poseProgress, PrimaryButton, Screen, SectionHead, STATIC, Tick, ToggleRow, BottomBar } from './ui';
 
 const NB = '\u00A0';
 const go = (screen: string) => window.dispatchEvent(new CustomEvent('go', { detail: screen }));
@@ -464,6 +464,15 @@ const Step = ({ at, dot, children }: { at: 'first' | 'middle' | 'last'; dot: Rea
   </div>
 );
 
+/** Поделиться результатом: окно выбора чата Telegram со ссылкой на бота. */
+const shareStages = (text: string) => {
+  const bot = getApp().botUsername;
+  const link = bot ? `https://t.me/${bot}` : location.origin;
+  const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+  if (tg()?.openTelegramLink) tg().openTelegramLink(url);
+  else window.open(url, '_blank');
+};
+
 /** Значок этапа на круглой подложке: пройден (акцент), текущий (заливка акцентом), впереди (приглушён). */
 export const StageIcon = ({ stage, state, size = 44 }: { stage: Stage; state: 'passed' | 'current' | 'upcoming'; size?: number }) => {
   const Icon = STAGE_ICONS[stageKey(stage)] ?? CheckCircle;
@@ -589,9 +598,12 @@ export const Health = () => {
             {/* После «одной-двух»: длинные этапы не начались заново, и это видно. */}
             {keptLong && <div className="mt-1 text-[15px] leading-5 text-[var(--c-label2)]">{t.health.longKept(longFrom)}</div>}
           </div>
-          <button aria-label={t.health.share} className="-mr-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--c-fill)]">
-            <Export size={22} weight="bold" aria-hidden />
-          </button>
+          {/* Делиться пока нечем, пока не пройден первый этап. */}
+          {cur.passed > 0 && (
+            <button onClick={() => shareStages(t.health.shareText(daysOf(now.getTime() - quitAt.getTime()), cur.passed, STAGES.length))} aria-label={t.health.share} className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--c-fill)]">
+              <ShareFat size={22} weight="bold" aria-hidden />
+            </button>
+          )}
         </div>
         <Bar value={(cur.passed + cur.fraction) / STAGES.length} className="mt-4" />
       </Card>
@@ -734,12 +746,8 @@ export const Community = () => {
         </div>
       </Card>
 
-      <Card className="mt-3 flex items-center gap-3 py-2 pl-5 pr-3">
-        <span className="min-w-0 flex-1">
-          <span className="block text-[17px] font-medium">{t.community.show}</span>
-          <span className="block text-[15px] leading-5 text-[var(--c-label2)]">{t.community.showNote}</span>
-        </span>
-        <Switch checked={show} onChange={() => setShow(!show)} label={t.community.show} />
+      <Card className="mt-3 py-1">
+        <ToggleRow first title={t.community.show} note={t.community.showNote} checked={show} onChange={() => setShow(!show)} />
       </Card>
 
       <button className="mx-4 mt-3 flex h-16 w-[calc(100%-32px)] items-center gap-3 rounded-[24px] bg-[var(--c-card)] px-5 text-left active:bg-[var(--c-card-2)]">

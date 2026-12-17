@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { NO_STREAKS, PER_CIG, isLang, langFromTelegram, type Habit, type HabitUpdate, type Lang, type LapseKind, type MeDTO, type OnboardingInput, type Streaks } from '@chekmayman/core';
+import { DEFAULT_TZ, NO_STREAKS, PER_CIG, isLang, isTimeZone, langFromTelegram, type AuthDTO, type Habit, type HabitUpdate, type Lang, type LapseKind, type MeDTO, type OnboardingInput, type ProfilePatch, type Streaks } from '@chekmayman/core';
 import { HABIT, NOW, PLANNED_AT, QUIT_AT, demoStreaks } from './data';
 import { setLang } from './i18n';
 import { MAX_REASONS, REASONS_KEY, REASON_LEN, addCraving, cloudStore, cravingKey, parseCravings, parseReasons, removeCraving } from './cloud';
@@ -11,7 +11,9 @@ import { MAX_REASONS, REASONS_KEY, REASON_LEN, addCraving, cloudStore, cravingKe
  *   экранов не зависят от сервера и часов. ?lang= задаёт язык, ?onboarding=1 открывает первый запуск.
  */
 
-export type Phase = 'loading' | 'error' | 'onboarding' | 'app';
+export type Phase = 'loading' | 'error' | 'maintenance' | 'onboarding' | 'app';
+/** Настройки бота: поздравления с этапами и время вечернего вопроса (null: выключен). */
+export type Notify = { notifyStages: boolean; checkinAt: string | null };
 /**
  * quitAt: начало текущей серии без сигарет; null в фазе app означает паузу (человек снова курит).
  * streaks: прошлые серии, закрытые срывами. cravings: сколько раз человек переждал тягу (из облака Telegram).
@@ -25,6 +27,8 @@ export type State = {
   cravings: number;
   reasons: string[];
   chatUrl: string | null;
+  botUsername: string | null;
+  notify: Notify;
   /** Срыв, только что записанный в этой сессии: для экрана после срыва и отмены по ошибке. */
   lapse: { kind: LapseKind } | null;
 };
@@ -36,12 +40,19 @@ export const MODE: State['mode'] = initData && params.get('demo') !== '1' ? 'liv
 
 // Демо: ?paused=1 снова курит, ?history=1 с прошлыми срывами, ?kind=relapse для экрана после срыва.
 const demoPaused = params.get('paused') === '1';
-const base = { streaks: NO_STREAKS, cravings: 0, reasons: [], chatUrl: null, lapse: null };
+const NOTIFY_DEFAULT: Notify = { notifyStages: true, checkinAt: null };
+const base = { streaks: NO_STREAKS, cravings: 0, reasons: [], chatUrl: null, botUsername: null, notify: NOTIFY_DEFAULT, lapse: null };
+
+/** Часовой пояс устройства: по нему бот поздравляет днём и спрашивает вечером вовремя. */
+export const deviceTz = () => {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return isTimeZone(tz) ? tz : DEFAULT_TZ;
+};
 let state: State =
   MODE === 'demo'
     ? {
         ...base,
-        phase: params.get('onboarding') === '1' ? 'onboarding' : 'app',
+        phase: params.get('maintenance') === '1' ? 'maintenance' : params.get('onboarding') === '1' ? 'onboarding' : 'app',
         mode: 'demo',
         habit: HABIT,
         // ?fresh=1: новая серия три минуты назад, сразу после срыва.
@@ -49,6 +60,9 @@ let state: State =
         streaks: demoPaused || params.get('history') === '1' ? demoStreaks : NO_STREAKS,
         cravings: Number(params.get('cravings') ?? 0),
         chatUrl: 'https://t.me/',
+        botUsername: 'chekmaymanbot',
+        // ?checkin=1: вечерний вопрос включён (снимки профиля).
+        notify: { notifyStages: true, checkinAt: params.get('checkin') === '1' ? '21:00' : null },
         lapse: { kind: params.get('kind') === 'relapse' ? 'relapse' : 'slip' },
       }
     : { ...base, phase: 'loading', mode: 'live', habit: null, quitAt: null };
@@ -85,7 +99,10 @@ const request = async (method: string, path: string, body?: unknown, retry = tru
 };
 
 const apply = (me: MeDTO) => {
-  if (me.user) setLang(me.user.lang);
+  if (me.user) {
+    setLang(me.user.lang);
+    set({ notify: { notifyStages: me.user.notifyStages ?? true, checkinAt: me.user.checkinAt ?? null } });
+  }
   const h = me.habit;
   const streaks = me.streaks ?? NO_STREAKS;
   set(
@@ -96,11 +113,11 @@ const apply = (me: MeDTO) => {
 };
 
 const auth = async () => {
-  const me = await request('POST', '/auth', { initData }, false);
+  const me: AuthDTO & { diag?: boolean } = await request('POST', '/auth', { initData }, false);
   token = me.token;
-  set({ chatUrl: me.chatUrl ?? null });
+  set({ chatUrl: me.chatUrl ?? null, botUsername: me.botUsername ?? null });
   if (me.diag) setTimeout(sendDiag, 4000);
-  return me as MeDTO;
+  return me;
 };
 
 /** Первый вход при открытии Mini App. */
@@ -108,7 +125,11 @@ export const start = async () => {
   if (MODE === 'demo') return;
   set({ phase: 'loading' });
   try {
-    apply(await auth());
+    const me = await auth();
+    if (me.maintenance) return set({ phase: 'maintenance' });
+    apply(me);
+    // Сменил часовой пояс (переехал, путешествует): тихо поправляем, чтобы бот писал вовремя.
+    if (me.user && me.user.tz !== deviceTz()) request('PATCH', '/me', { tz: deviceTz() }).catch(() => {});
   } catch {
     set({ phase: 'error' });
     return;
@@ -124,8 +145,32 @@ const demoHabit = (h: HabitUpdate): Pick<State, 'habit' | 'quitAt'> => ({
 export const completeOnboarding = async (input: OnboardingInput) => {
   setLang(input.lang);
   if (MODE === 'demo') return set({ phase: 'app', ...demoHabit(input.habit) });
-  apply(await request('POST', '/onboarding', input));
+  apply(await request('POST', '/onboarding', { ...input, tz: deviceTz() }));
 };
+
+/** Настройки бота. Сразу на экране; если сервер не принял, возвращаем как было. */
+export const saveNotify = async (patch: Partial<Notify>) => {
+  const was = state.notify;
+  set({ notify: { ...was, ...patch } });
+  if (MODE === 'demo') return;
+  try {
+    apply(await request('PATCH', '/me', patch satisfies ProfilePatch));
+  } catch (e) {
+    set({ notify: was });
+    throw e;
+  }
+};
+
+/**
+ * Разрешение боту писать первым. Обычно оно уже есть (человек нажимал /start), но если открыл
+ * Mini App по ссылке, Telegram спросит один раз. Вне Telegram считаем, что можно.
+ */
+export const askWriteAccess = () =>
+  new Promise<boolean>((resolve) => {
+    const w = tg();
+    if (!w?.requestWriteAccess || w.initDataUnsafe?.user?.allows_write_to_pm !== false) return resolve(true);
+    w.requestWriteAccess((ok: boolean) => resolve(ok));
+  });
 
 /** Вводные и дата отказа. quitAt null: оставить паузу. С датой после паузы: начать заново. */
 export const saveHabit = async (h: HabitUpdate) => {

@@ -121,7 +121,7 @@ describe('поздравления с этапами', () => {
     const [[share], [open]] = week.reply_markup.inline_keyboard;
     expect(share.text).toBe('Поделиться');
     expect(decodeURIComponent(share.url)).toContain('https://t.me/share/url?url=https://t.me/chekmayman_test_bot');
-    expect(decodeURIComponent(share.url)).toContain(`этап «1${NB}неделя» пройден`);
+    expect(decodeURIComponent(share.url)).toContain(`этап «1${NB}неделя» позади`);
     expect(open.web_app.url).toBe(`${URL}?screen=stages`);
     expect(week.parse_mode).toBe('HTML');
   });

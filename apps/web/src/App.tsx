@@ -52,10 +52,28 @@ const Loading = () => {
   );
 };
 
+/** Технические работы: заглушка и «повторить». Включается командой /maintenance в боте. */
+const Maintenance = () => {
+  const t = useT();
+  return (
+    <Screen tabbar={false}>
+      {MOCK && <MockChrome />}
+      {/* Почти всегда «Повторить» во время работ не поможет: кнопка спокойная, главное здесь текст. */}
+      <div role="status" className="mx-6 flex min-h-[60dvh] flex-col items-center justify-center text-center">
+        <Pebble size={56} />
+        <h1 className="mt-6 text-[20px] font-bold leading-7">{t.common.maintenanceTitle}</h1>
+        <p className="mt-2 text-pretty text-[17px] leading-[23px] text-[var(--c-label2)]">{t.common.maintenanceText}</p>
+        <PrimaryButton calm className="mt-8 w-full" onClick={start}>{t.common.retry}</PrimaryButton>
+      </div>
+    </Screen>
+  );
+};
+
 const Failed = () => {
   const t = useT();
   return (
     <Screen tabbar={false}>
+      {MOCK && <MockChrome />}
       <div className="mx-6 flex min-h-[60dvh] flex-col items-center justify-center text-center">
         <Pebble size={56} />
         <p role="alert" className="mt-6 text-[20px] font-semibold leading-7">{t.common.error}</p>
@@ -121,6 +139,7 @@ export default function App() {
 
   if (phase === 'loading') return <Loading />;
   if (phase === 'error') return <Failed />;
+  if (phase === 'maintenance') return <Maintenance />;
   if (phase === 'onboarding')
     return (
       <>
