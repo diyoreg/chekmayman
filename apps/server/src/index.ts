@@ -7,7 +7,7 @@ import { createApi } from './api';
 import { createApp } from './app';
 import { createBot, registerBot } from './bot';
 import { migrate, pgDb, type Db } from './db';
-import { getSetting, setSetting } from './db/settings';
+import { markStart, markStop } from './run';
 import { runTick } from './notify';
 
 const env = process.env;
@@ -58,13 +58,13 @@ process.on('uncaughtException', (e) => {
 });
 process.on('unhandledRejection', (e) => void alert('rejection', `Необработанная ошибка: ${String(e)}`));
 
-// Штатная остановка (выкладка новой версии) отмечается в базе. Если при запуске отметки нет, прошлый
-// процесс умер сам (нехватка памяти, сбой): об этом алерт.
-const crashedBefore = db ? !(await getSetting(db, 'clean_exit', true)) : false;
-if (db) await setSetting(db, 'clean_exit', false);
+// Штатная остановка отмечается в базе. Если та же выкладка поднялась без отметки, прошлый процесс
+// умер сам (нехватка памяти, сбой): об этом алерт. Подробности в src/run.ts.
+const deploy = env.RAILWAY_DEPLOYMENT_ID ?? 'local';
+const crashedBefore = db ? await markStart(db, deploy) : false;
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, () => {
-    void (db ? setSetting(db, 'clean_exit', true) : Promise.resolve()).catch(() => {}).finally(() => process.exit(0));
+    void (db ? markStop(db, deploy) : Promise.resolve()).catch(() => {}).finally(() => process.exit(0));
   });
 }
 
