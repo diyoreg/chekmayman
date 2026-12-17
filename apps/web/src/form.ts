@@ -92,9 +92,11 @@ void main() {
   float g = fract(atan(p.x, p.y) / TWO_PI - u_arcStart);
   if (g > 0.5 * (1.0 + u_arc)) g -= 1.0;
   float full = step(0.999, u_arc);
-  // С точкой дуга кончается резко, у точки; без точки оба её конца мягкие.
-  float tail = mix(0.07, 0.004, u_dot);
-  float onArc = max(full, smoothstep(0.0, mix(0.07, 0.03, u_dot), g) * (1.0 - smoothstep(u_arc - tail, u_arc + tail, g)));
+  // Оба конца дуги мягкие. С точкой свет держится до неё и плавно гаснет за ней, как хвост кометы,
+  // примерно за треть четверти оборота: линия не обрывается.
+  float endFrom = u_arc - mix(0.07, 0.006, u_dot);
+  float endTo = u_arc + mix(0.07, 0.085, u_dot);
+  float onArc = max(full, smoothstep(0.0, mix(0.07, 0.03, u_dot), g) * (1.0 - smoothstep(endFrom, endTo, g)));
   float along = clamp(g / max(u_arc, 1e-3), 0.0, 1.0);
   // Свет вдоль дуги набирает силу к её концу; для тела и свечения края дуги мягче.
   float power = onArc * mix(0.5, 1.0, max(full, along));
@@ -131,7 +133,7 @@ void main() {
   vec2 endAt = endDir * R0 * shape(atan(endDir.y, endDir.x), t) * (lineOut - 0.5 * u_line);
   float endD = length(p - endAt) / u_radius;
   float hasDot = u_dot * (1.0 - full) * step(0.004, u_arc);
-  col = mix(col, u_hot, (1.0 - smoothstep(0.022, 0.034, endD)) * hasDot);
+  col = mix(col, u_hot, (1.0 - smoothstep(0.016, 0.04, endD)) * hasDot);
 
   // Линия по всему краю: в темноте тусклая зелёная, на бумаге тёмная, чтобы край был чётким.
   col = mix(col, u_rim.rgb, smoothstep(0.972, 1.0, rc) * u_rim.a * (1.0 - line));
