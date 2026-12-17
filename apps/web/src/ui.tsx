@@ -41,8 +41,8 @@ const centered = (radius: number, w: number, h: number): [number, number] => {
   return [0.5 - (SHAPE_BOX.dx * radius * unit) / w, 0.5 - (SHAPE_BOX.dy * radius * unit) / h];
 };
 
-/** Главный экран: тело целиком, светлая дуга показывает прогресс до следующего этапа. */
-export const poseProgress = (progress: number): Pose => ({ center: centered(0.83, 438, 488), radius: 0.83, wobble: 1, turn: 0, arcStart: 0, arc: Math.max(0, Math.min(1, progress)), dot: true, fade: true });
+/** Главный экран: тело целиком, светлая дуга показывает прогресс до следующего этапа. Без точки на конце: дуга мягко гаснет. */
+export const poseProgress = (progress: number): Pose => ({ center: centered(0.83, 438, 488), radius: 0.83, wobble: 1, turn: 0, arcStart: 0, arc: Math.max(0, Math.min(1, progress)), dot: false, fade: true });
 /** Экран тяги: то же тело меньше, свет слева сверху без точки: здесь кромка ничего не отсчитывает. */
 export const POSE_BREATH: Pose = { center: centered(0.78, 438, 472), radius: 0.78, wobble: 1, turn: 0, arcStart: 0.74, arc: 0.4, dot: false, fade: true };
 /** Обложка Bilim: галька целиком справа на карточке, свет сверху справа. */
