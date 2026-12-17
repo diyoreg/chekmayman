@@ -21,7 +21,7 @@ const botInfo = {
 /** Бот без сети: исходящие вызовы Bot API записываются в calls. */
 const fakeBot = () => {
   const calls: { method: string; payload: any }[] = [];
-  const bot = createBot('1:fake', 'https://test.example/', { botInfo: botInfo as any });
+  const bot = createBot({ token: '1:fake', webAppUrl: 'https://test.example/', config: { botInfo: botInfo as any } });
   bot.api.config.use(async (_prev, method, payload) => {
     calls.push({ method, payload });
     return { ok: true, result: true } as any;

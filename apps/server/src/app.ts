@@ -11,11 +11,17 @@ type Options = {
   version?: string;
   /** API Mini App, монтируется в /api. */
   api?: HonoT<any>;
+  /** Необработанная ошибка: алерт. Человек получает 500 без подробностей. */
+  onError?: (e: Error) => void;
 };
 
 /** HTTP-приложение: проверка здоровья, вебхук бота и раздача Mini App. */
-export const createApp = ({ staticRoot, bot, webhookSecret, version = 'dev', api }: Options) => {
+export const createApp = ({ staticRoot, bot, webhookSecret, version = 'dev', api, onError }: Options) => {
   const app = new Hono();
+  app.onError((e, c) => {
+    onError?.(e);
+    return c.json({ error: 'internal' }, 500);
+  });
 
   app.get('/health', (c) => c.json({ ok: true, version }));
 

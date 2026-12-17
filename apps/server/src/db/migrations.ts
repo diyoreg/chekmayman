@@ -49,4 +49,40 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
       alter table habits alter column quit_at drop not null;
     `,
   },
+  {
+    name: '003_bot',
+    sql: `
+      -- Бот: часовой пояс уже есть (users.tz), добавляем настройки уведомлений.
+      alter table users add column notify_stages boolean not null default true;         -- поздравления с этапами
+      alter table users add column checkin_at text
+        check (checkin_at ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');                        -- вечерний вопрос, null: выключен
+      alter table users add column checkin_sent_on date;                                -- местная дата последнего вопроса
+      alter table users add column blocked_at timestamptz;                              -- человек остановил бота: не пишем
+
+      -- Отправленные поздравления: ключ этапа вместе с его точкой отсчёта, чтобы не повторяться.
+      create table notifications (
+        user_id bigint not null references users (id) on delete cascade,
+        key text not null,
+        sent_at timestamptz not null default now(),
+        primary key (user_id, key)
+      );
+
+      -- Служебные флаги: технические работы, штатная остановка сервера.
+      create table settings (
+        key text primary key,
+        value jsonb not null,
+        updated_at timestamptz not null default now()
+      );
+
+      -- Переписка «написать боту»: какое сообщение у админа соответствует какому человеку. Текст не храним.
+      create table support_messages (
+        admin_chat_id bigint not null,
+        admin_message_id bigint not null,
+        user_id bigint not null,
+        created_at timestamptz not null default now(),
+        primary key (admin_chat_id, admin_message_id)
+      );
+      create index support_messages_user on support_messages (user_id);
+    `,
+  },
 ];

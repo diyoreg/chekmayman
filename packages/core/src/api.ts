@@ -9,8 +9,10 @@ export type HabitInput = { quitAt: string; perDay: number; packPrice: number; pa
  * только сохранить её, меняя цифры; начать заново можно с любого момента после последнего срыва.
  */
 export type HabitUpdate = Omit<HabitInput, 'quitAt'> & { quitAt: string | null };
-export type OnboardingInput = { lang: Lang; consent: { health: true; transfer: true; adult: true }; habit: HabitInput };
-export type ProfilePatch = { lang: Lang };
+/** tz: часовой пояс устройства (IANA), по нему бот поздравляет днём и задаёт вечерний вопрос вовремя. */
+export type OnboardingInput = { lang: Lang; consent: { health: true; transfer: true; adult: true }; habit: HabitInput; tz?: string };
+/** Профиль меняется по частям: язык, часовой пояс, поздравления с этапами, время вечерней проверки (null: выключена). */
+export type ProfilePatch = { lang?: Lang; tz?: string; notifyStages?: boolean; checkinAt?: string | null };
 
 /** Срыв: одна-две сигареты (счётчик сразу идёт заново) или возврат к курению (счётчик на паузе). */
 export type LapseKind = 'slip' | 'relapse';
@@ -34,11 +36,36 @@ export const NO_STREAKS: Streaks = { pastMs: 0, bestMs: 0, count: 0, lastAt: nul
 
 /** Что сервер отдаёт о пользователе. Имени и фото нет: мы их не храним. */
 export type MeDTO = {
-  user: { lang: Lang; createdAt: string } | null;
+  user: { lang: Lang; createdAt: string; tz: string; notifyStages: boolean; checkinAt: string | null } | null;
   habit: HabitUpdate | null;
   streaks: Streaks;
   /** Ссылка на чат сообщества, если он уже есть. */
   chatUrl?: string | null;
+};
+
+/** Ответ на вход: профиль, токен сессии и то, что нужно Mini App от окружения. */
+export type AuthDTO = MeDTO & {
+  token: string;
+  chatUrl: string | null;
+  /** Имя бота для ссылок «поделиться». */
+  botUsername: string | null;
+  /** Технические работы: Mini App показывает заглушку. */
+  maintenance?: boolean;
+};
+
+/** Время вечерней проверки по умолчанию, когда её включают. */
+export const CHECKIN_DEFAULT = '21:00';
+export const DEFAULT_TZ = 'Asia/Tashkent';
+
+/** Есть ли такой часовой пояс (IANA) в этом рантайме. */
+export const isTimeZone = (tz: unknown): tz is string => {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 /** Значения мастера по умолчанию: типичная пачка в Узбекистане на конец 2026 года. */

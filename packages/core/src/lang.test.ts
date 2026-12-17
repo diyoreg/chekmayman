@@ -17,15 +17,21 @@ describe('языки', () => {
     }
   });
 
+  /** Все тексты бота одной строкой: функции вызываются с примерами (число дней, название этапа и дата). */
+  const all = (lang: (typeof LANGS)[number]) =>
+    Object.values(BOT_TEXTS[lang])
+      .map((v) => (typeof v === 'function' ? (v as (...a: unknown[]) => string)(5, '25') : v))
+      .join(' ');
+
   it('письменности не смешаны, апострофы узбекской латиницы правильные, без интерпунктов', () => {
     const strip = (s: string) => s.replaceAll('Chekmayman!', '');
-    const cyr = Object.values(BOT_TEXTS['uz-Cyrl']).map(strip).join(' ');
-    const ru = Object.values(BOT_TEXTS.ru).map(strip).join(' ');
-    const lat = Object.values(BOT_TEXTS.uz).join(' ');
+    const cyr = strip(all('uz-Cyrl'));
+    const ru = strip(all('ru'));
+    const lat = all('uz');
     expect(cyr).not.toMatch(/[a-zA-Z]/);
     expect(ru).not.toMatch(/[a-zA-Z]/);
     expect(lat).not.toMatch(/[а-яА-ЯёЁ]/);
     expect(lat).not.toMatch(/[‘’'`]/); // только ʻ (U+02BB) и ʼ (U+02BC)
-    for (const t of LANGS.map((l) => Object.values(BOT_TEXTS[l]).join(' '))) expect(t).not.toContain('·');
+    for (const t of LANGS.map(all)) expect(t).not.toContain('·');
   });
 });

@@ -234,6 +234,25 @@ describe('API', () => {
     expect((await call('POST', '/lapse', { kind: 'slip' }, token)).status).toBe(201);
   });
 
+  it('часовой пояс и уведомления: по умолчанию Ташкент и поздравления включены, меняются по частям', async () => {
+    const { token } = await login();
+    expect((await call('POST', '/onboarding', { ...onboarding, tz: 'Mars/Olympus' }, token)).status).toBe(400);
+    const me = (await (await call('POST', '/onboarding', onboarding, token)).json()) as any;
+    expect(me.user).toMatchObject({ tz: 'Asia/Tashkent', notifyStages: true, checkinAt: null });
+    const patched = (await (await call('PATCH', '/me', { tz: 'Europe/Moscow', checkinAt: '20:30', notifyStages: false }, token)).json()) as any;
+    expect(patched.user).toMatchObject({ lang: 'ru', tz: 'Europe/Moscow', notifyStages: false, checkinAt: '20:30' });
+    expect(((await (await call('PATCH', '/me', { checkinAt: null }, token)).json()) as any).user.checkinAt).toBeNull();
+    for (const bad of [{}, { checkinAt: '25:00' }, { checkinAt: '9:00' }, { tz: '' }, { notifyStages: 'yes' }]) {
+      expect((await call('PATCH', '/me', bad, token)).status).toBe(400);
+    }
+  });
+
+  it('при входе приходит имя бота для ссылок «поделиться»', async () => {
+    const withBot = createApp({ staticRoot: '.', api: createApi({ db, botToken: TOKEN, botUsername: () => 'chek_bot' }) });
+    const res = await withBot.request('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: initData() }) });
+    expect(((await res.json()) as any).botUsername).toBe('chek_bot');
+  });
+
   it('ссылка на чат сообщества приходит при входе, если задана', async () => {
     const withChat = createApp({ staticRoot: '.', api: createApi({ db, botToken: TOKEN, chatUrl: 'https://t.me/example' }) });
     const res = await withChat.request('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: initData() }) });

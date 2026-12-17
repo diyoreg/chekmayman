@@ -1,49 +1,33 @@
 import { Hono } from 'hono';
-import { LAPSE_UNDO_MIN, longStagesFrom, type MeDTO } from '@chekmayman/core';
+import { DEFAULT_TZ, LAPSE_UNDO_MIN, type AuthDTO } from '@chekmayman/core';
 import { HabitUpdate, LapseInput, OnboardingInput, ProfilePatch } from '@chekmayman/core/schemas';
 import type { z } from 'zod';
 import type { Db } from './db';
 import { issueSession, readSession, sessionKey, verifyInitData } from './auth';
+import { getSetting } from './db/settings';
+import { loadMe } from './profile';
 
 type Env = { Variables: { uid: number } };
-
-const userRow = (r: any): MeDTO['user'] => (r ? { lang: r.lang, createdAt: new Date(r.created_at).toISOString() } : null);
-const habitRow = (r: any): MeDTO['habit'] =>
-  r ? { quitAt: r.quit_at === null ? null : new Date(r.quit_at).toISOString(), perDay: r.per_day, packPrice: r.pack_price, packSize: r.pack_size, years: r.years } : null;
-
-// Длительность серии, закрытой срывом, мс. Дата отказа могла быть чуть впереди (часы телефона): не в минус.
-const STREAK_MS = "greatest(0, extract(epoch from (at - streak_from)) * 1000)";
-
-const loadMe = async (db: Db, uid: number): Promise<MeDTO> => {
-  const [u, h, l] = await Promise.all([
-    db.query('select lang, created_at from users where id = $1', [uid]),
-    db.query("select * from habits where user_id = $1 and kind = 'cigarettes'", [uid]),
-    db.query(`select kind, at, streak_from, ${STREAK_MS}::float8 as ms from lapses where user_id = $1 order by at`, [uid]),
-  ]);
-  const rows = l.rows as { kind: 'slip' | 'relapse'; at: string; streak_from: string; ms: number }[];
-  const last = rows.at(-1);
-  // Длинные этапы (от месяца) после «одной-двух» идут от первой серии цепочки: считаем по истории срывов.
-  const longFrom = longStagesFrom(rows.map((r) => ({ kind: r.kind, at: new Date(r.at), streakFrom: new Date(r.streak_from) })));
-  return {
-    user: userRow(u.rows[0]),
-    habit: habitRow(h.rows[0]),
-    streaks: {
-      pastMs: Math.round(rows.reduce((a, r) => a + r.ms, 0)),
-      bestMs: Math.round(rows.reduce((a, r) => Math.max(a, r.ms), 0)),
-      count: rows.length,
-      lastAt: last ? new Date(last.at).toISOString() : null,
-      longFrom: longFrom ? longFrom.toISOString() : null,
-    },
-  };
-};
 
 /**
  * API Mini App. Вход: initData Telegram → токен сессии. Пока человек не прошёл первый запуск с согласием,
  * в базе о нём ничего нет: /auth только проверяет подпись.
  */
-export const createApi = ({ db, botToken, diag = false, chatUrl = null }: { db: Db; botToken: string; diag?: boolean; chatUrl?: string | null }) => {
+type ApiOptions = {
+  db: Db;
+  botToken: string;
+  diag?: boolean;
+  chatUrl?: string | null;
+  /** Telegram ID админов: их не останавливают технические работы. */
+  admins?: number[];
+  /** Имя бота для ссылок «поделиться»; известно после запуска бота. */
+  botUsername?: () => string | null;
+};
+
+export const createApi = ({ db, botToken, diag = false, chatUrl = null, admins = [], botUsername = () => null }: ApiOptions) => {
   const key = sessionKey(botToken);
   const api = new Hono<Env>();
+  const maintenance = async (uid: number) => !admins.includes(uid) && (await getSetting(db, 'maintenance', false));
 
   const parse = async <S extends z.ZodType>(c: any, schema: S): Promise<z.infer<S> | null> => {
     const body = await c.req.json().catch(() => null);
@@ -56,12 +40,21 @@ export const createApi = ({ db, botToken, diag = false, chatUrl = null }: { db: 
     const tg = typeof body?.initData === 'string' ? verifyInitData(body.initData, botToken) : null;
     if (!tg) return c.json({ error: 'bad_init_data' }, 401);
     await db.query('update users set seen_at = now() where id = $1', [tg.id]);
-    return c.json({ token: issueSession(tg.id, key), ...(await loadMe(db, tg.id)), chatUrl, ...(diag ? { diag: true } : {}) });
+    const res: AuthDTO = {
+      token: issueSession(tg.id, key),
+      ...(await loadMe(db, tg.id)),
+      chatUrl,
+      botUsername: botUsername(),
+      ...((await maintenance(tg.id)) ? { maintenance: true } : {}),
+    };
+    return c.json({ ...res, ...(diag ? { diag: true } : {}) });
   });
 
   api.use('*', async (c, next) => {
     const uid = readSession(c.req.header('authorization')?.replace(/^Bearer /, ''), key);
     if (uid === null) return c.json({ error: 'unauthorized' }, 401);
+    // Технические работы: Mini App показывает заглушку, запросы не принимаются.
+    if (await maintenance(uid)) return c.json({ error: 'maintenance' }, 503);
     c.set('uid', uid);
     await next();
   });
@@ -87,10 +80,10 @@ export const createApi = ({ db, botToken, diag = false, chatUrl = null }: { db: 
     await db.tx(async (q) => {
       // Повторный первый запуск (например, после удаления данных) просто перезаписывает всё.
       await q(
-        `insert into users (id, lang, consent_health_at, consent_transfer_at, adult_at) values ($1, $2, now(), now(), now())
-         on conflict (id) do update set lang = excluded.lang, consent_health_at = now(), consent_transfer_at = now(),
-           adult_at = now(), updated_at = now()`,
-        [uid, input.lang],
+        `insert into users (id, lang, tz, consent_health_at, consent_transfer_at, adult_at) values ($1, $2, $3, now(), now(), now())
+         on conflict (id) do update set lang = excluded.lang, tz = excluded.tz, consent_health_at = now(), consent_transfer_at = now(),
+           adult_at = now(), blocked_at = null, updated_at = now()`,
+        [uid, input.lang, input.tz ?? DEFAULT_TZ],
       );
       await q(
         `insert into habits (user_id, quit_at, per_day, pack_price, pack_size, years) values ($1, $2, $3, $4, $5, $6)
@@ -105,7 +98,14 @@ export const createApi = ({ db, botToken, diag = false, chatUrl = null }: { db: 
   api.patch('/me', async (c) => {
     const input = await parse(c, ProfilePatch);
     if (!input) return c.json({ error: 'invalid' }, 400);
-    const r = await db.query('update users set lang = $2, updated_at = now() where id = $1', [c.get('uid'), input.lang]);
+    // Меняется только то, что пришло: язык, часовой пояс, поздравления, время вечернего вопроса.
+    const cols: [string, unknown][] = [];
+    if (input.lang !== undefined) cols.push(['lang', input.lang]);
+    if (input.tz !== undefined) cols.push(['tz', input.tz]);
+    if (input.notifyStages !== undefined) cols.push(['notify_stages', input.notifyStages]);
+    if (input.checkinAt !== undefined) cols.push(['checkin_at', input.checkinAt]);
+    const set = cols.map(([col], i) => `${col} = $${i + 2}`).join(', ');
+    const r = await db.query(`update users set ${set}, updated_at = now() where id = $1`, [c.get('uid'), ...cols.map(([, v]) => v)]);
     if (!(r as any).rowCount && !(r as any).affectedRows) return c.json({ error: 'no_user' }, 404);
     return c.json(await loadMe(db, c.get('uid')));
   });
@@ -173,9 +173,10 @@ export const createApi = ({ db, botToken, diag = false, chatUrl = null }: { db: 
     return c.json(await loadMe(db, uid));
   });
 
-  /** Удалить все данные человека. Привычки и срывы уходят каскадом. */
+  /** Удалить все данные человека. Привычки, срывы и отметки поздравлений уходят каскадом. */
   api.delete('/me', async (c) => {
     await db.query('delete from users where id = $1', [c.get('uid')]);
+    await db.query('delete from support_messages where user_id = $1', [c.get('uid')]);
     return c.body(null, 204);
   });
 

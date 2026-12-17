@@ -5,4 +5,5 @@ export * from './bot-texts';
 export * from './api';
 export * from './translit';
 export * from './stages';
+export * from './stage-texts';
 export * from './format';

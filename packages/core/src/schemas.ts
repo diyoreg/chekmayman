@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LANGS } from './lang';
-import { PLAN_MAX_DAYS } from './api';
+import { PLAN_MAX_DAYS, isTimeZone } from './api';
 import type * as Api from './api';
 
 // Схемы запросов API для проверки на сервере. Отдельный вход @chekmayman/core/schemas, чтобы zod
@@ -29,9 +29,17 @@ export const OnboardingInput = z.object({
   /** Три отдельных согласия: обработка данных о здоровье, передача за рубеж (сервер в ЕС), возраст 18+. */
   consent: z.object({ health: z.literal(true), transfer: z.literal(true), adult: z.literal(true) }),
   habit: HabitInput,
+  tz: z.string().refine(isTimeZone).optional(),
 });
 
-export const ProfilePatch = z.object({ lang: z.enum(LANGS) });
+export const ProfilePatch = z
+  .object({
+    lang: z.enum(LANGS).optional(),
+    tz: z.string().refine(isTimeZone).optional(),
+    notifyStages: z.boolean().optional(),
+    checkinAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
+  })
+  .refine((p) => Object.values(p).some((v) => v !== undefined), 'пустое изменение');
 
 export const LapseInput = z.object({ kind: z.enum(['slip', 'relapse']) });
 

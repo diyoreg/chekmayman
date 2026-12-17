@@ -1,4 +1,4 @@
-import { amount, dayMonthText, fmt, timeText, unitWord } from '@chekmayman/core';
+import { STAGE_TEXT, amount, dayMonthText, fmt, timeText, unitWord } from '@chekmayman/core';
 
 /*
  * Мастер-текст: узбекская латиница 1995. ʻ (U+02BB) в oʻ и gʻ, ʼ (U+02BC) для тутуқ белгиси.
@@ -36,32 +36,7 @@ export const uz = {
   stage: {
     title: (n: number, unit: 'soat' | 'kun' | 'hafta' | 'oy' | 'yil') => amount(n, unit, L),
     // Черновик: описания этапов для всех 24 точек. Медицинские формулировки сверить на этапе 4.
-    text: {
-      '1soat': 'Yurak urishi va qon bosimi pasaya boshlaydi',
-      '2soat': 'Qondagi nikotin kamaya boshlaydi',
-      '4soat': 'Qondagi nikotin toʻrt baravar kamaydi',
-      '8soat': 'Qondagi kislorod koʻpayadi',
-      '12soat': 'Qondagi is gazi kamayadi',
-      '1kun': 'Yurak xuruji xavfi pasaya boshlaydi',
-      '2kun': 'Qondagi is gazi meʼyorga tushadi',
-      '3kun': 'Nikotin organizmdan chiqib ketadi',
-      '5kun': 'Eng qiyin kunlar ortda qolmoqda',
-      '1hafta': 'Chekish istagi hali kuchli, bu tabiiy',
-      '10kun': 'Istak kamroq va qisqaroq boʻladi',
-      '2hafta': 'Taʼm va hidni yaxshiroq sezasiz',
-      '3hafta': 'Miya nikotinsiz ishlashga koʻnikadi',
-      '1oy': 'Jismoniy qaramlik deyarli yoʻqoladi',
-      '2oy': 'Miyadagi retseptorlar meʼyorga qaytadi',
-      '3oy': 'Oʻpka faoliyati yaxshilanadi',
-      '6oy': 'Yoʻtal va hansirash kamayadi',
-      '9oy': 'Oʻpka oʻzini tozalash qobiliyatini tiklaydi',
-      '1yil': 'Yurak kasalligi xavfi ikki baravar kamayadi',
-      '2yil': 'Yurak xuruji xavfi sezilarli kamayadi',
-      '3yil': 'Insult xavfi chekmaganlarnikiga yaqinlashadi',
-      '5yil': 'Ogʻiz va tomoq saratoni xavfi ikki baravar kamayadi',
-      '10yil': 'Oʻpka saratonidan oʻlim xavfi ikki baravar kamayadi',
-      '15yil': 'Yurak kasalligi xavfi chekmaganlarnikidek boʻladi',
-    } as Record<string, string>,
+    text: STAGE_TEXT.uz,
   },
   home: {
     since: 'Chekmayotganingizga',
