@@ -23,7 +23,7 @@ const loadMe = async (db: Db, uid: number): Promise<MeDTO> => {
  * API Mini App. Вход: initData Telegram → токен сессии. Пока человек не прошёл первый запуск с согласием,
  * в базе о нём ничего нет: /auth только проверяет подпись.
  */
-export const createApi = ({ db, botToken }: { db: Db; botToken: string }) => {
+export const createApi = ({ db, botToken, diag = false }: { db: Db; botToken: string; diag?: boolean }) => {
   const key = sessionKey(botToken);
   const api = new Hono<Env>();
 
@@ -38,7 +38,7 @@ export const createApi = ({ db, botToken }: { db: Db; botToken: string }) => {
     const tg = typeof body?.initData === 'string' ? verifyInitData(body.initData, botToken) : null;
     if (!tg) return c.json({ error: 'bad_init_data' }, 401);
     await db.query('update users set seen_at = now() where id = $1', [tg.id]);
-    return c.json({ token: issueSession(tg.id, key), ...(await loadMe(db, tg.id)) });
+    return c.json({ token: issueSession(tg.id, key), ...(await loadMe(db, tg.id)), ...(diag ? { diag: true } : {}) });
   });
 
   api.use('*', async (c, next) => {
@@ -49,6 +49,17 @@ export const createApi = ({ db, botToken }: { db: Db; botToken: string }) => {
   });
 
   api.get('/me', async (c) => c.json(await loadMe(db, c.get('uid'))));
+
+  /**
+   * Диагностика устройства в тестовой среде (DIAG=1): что умеет WebView, без личных данных.
+   * Пишется только в лог сервера, в базу не попадает.
+   */
+  api.post('/diag', async (c) => {
+    if (!diag) return c.body(null, 404);
+    const body = await c.req.json().catch(() => null);
+    console.log('diag', JSON.stringify(body).slice(0, 2000));
+    return c.body(null, 204);
+  });
 
   api.post('/onboarding', async (c) => {
     const input = await parse(c, OnboardingInput);

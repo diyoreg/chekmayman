@@ -25,7 +25,7 @@ else if (env.NODE_ENV !== 'production') db = await (await import('./db/pglite'))
 if (db) await migrate(db);
 
 const bot = token && publicUrl ? createBot(token, `${publicUrl}/`) : undefined;
-const api = db && token ? createApi({ db, botToken: token }) : undefined;
+const api = db && token ? createApi({ db, botToken: token, diag: env.DIAG === '1' }) : undefined;
 const app = createApp({ staticRoot, bot, webhookSecret: secret, api, version: env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? env.RAILWAY_DEPLOYMENT_ID ?? 'dev' });
 
 serve({ fetch: app.fetch, port }, () => {

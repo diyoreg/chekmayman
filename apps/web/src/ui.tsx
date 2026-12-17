@@ -51,7 +51,7 @@ export const POSE_COVER: Pose = { center: [0.735, 0.5], radius: 0.76, wobble: 0,
 export const POSE_ARTICLE: Pose = { center: [0.83, 0.5], radius: 0.8, wobble: 0, turn: 0, arcStart: 0, arc: 1, dot: false, fade: false };
 
 /** Проверяем WebGL2 один раз; пробный контекст сразу отпускаем. */
-const WEBGL = (() => {
+export const WEBGL = (() => {
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
@@ -67,7 +67,7 @@ const WEBGL = (() => {
  * Остальные: 0,6 Мп.
  */
 const nav = navigator as Navigator & { deviceMemory?: number };
-const LOW = params.has('low') || (/Android/i.test(nav.userAgent) && ((nav.deviceMemory ?? 8) <= 3 || (nav.hardwareConcurrency ?? 8) <= 4));
+export const LOW = params.has('low') || (/Android/i.test(nav.userAgent) && ((nav.deviceMemory ?? 8) <= 3 || (nav.hardwareConcurrency ?? 8) <= 4));
 const HIGH = !LOW && (/iPhone|iPad|Macintosh/.test(nav.userAgent) || ((nav.deviceMemory ?? 4) >= 8 && (nav.hardwareConcurrency ?? 4) >= 8));
 const MAX_PIXELS = LOW ? 250_000 : HIGH ? 900_000 : 600_000;
 const FRAME_GAP = 31; // мс между кадрами на слабых устройствах: около 30 кадров в секунду
@@ -137,16 +137,12 @@ export const Form = memo(({ pose, still, paused = false, speed = 1, frame = FRAM
   );
 });
 
-/** Знак бренда: ровный круг со светлой дугой прогресса. Стоит в центре нижней панели. */
-export const Pebble = ({ size, arc = 0.7, className = '' }: { size: number; arc?: number; className?: string }) => {
-  const c = 2 * Math.PI * 12.5;
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden>
-      <circle cx="16" cy="16" r="14" fill="var(--c-form)" />
-      <circle cx="16" cy="16" r="12.5" fill="none" stroke="var(--c-form-light)" strokeWidth="1.6" strokeLinecap="round" strokeDasharray={`${c * arc} ${c}`} transform="rotate(-90 16 16)" />
-    </svg>
-  );
-};
+/** Знак бренда, как в логотипе: ровный залитый круг цвета акцента. Стоит в центре нижней панели. */
+export const Pebble = ({ size, className = '' }: { size: number; className?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden>
+    <circle cx="16" cy="16" r="14" fill="var(--c-accent)" />
+  </svg>
+);
 
 const FormFallback = ({ className }: { className: string }) => (
   <div className={`form-fallback flex items-center justify-center ${className}`} style={FULL} aria-hidden>

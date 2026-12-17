@@ -67,6 +67,7 @@ const apply = (me: MeDTO) => {
 const auth = async () => {
   const me = await request('POST', '/auth', { initData }, false);
   token = me.token;
+  if (me.diag) setTimeout(sendDiag, 4000);
   return me as MeDTO;
 };
 
@@ -106,6 +107,48 @@ export const saveLang = async (lang: Lang) => {
 export const deleteAll = async () => {
   if (MODE === 'live') await request('DELETE', '/me');
   set({ phase: 'onboarding', habit: null, quitAt: null });
+};
+
+// ---------- Диагностика (только тестовая среда) ----------
+
+/** Что умеет WebView: WebGL, «уменьшить движение», слабое устройство, сколько кадров нарисовала форма за 3 с. */
+const sendDiag = async () => {
+  const { WEBGL, LOW } = await import('./ui');
+  const w = window as any;
+  w.__draws = 0;
+  for (const C of [w.WebGLRenderingContext, w.WebGL2RenderingContext].filter(Boolean)) {
+    const draw = C.prototype.drawArrays;
+    C.prototype.drawArrays = function (...a: unknown[]) {
+      w.__draws++;
+      return draw.apply(this, a);
+    };
+  }
+  await new Promise((r) => setTimeout(r, 3000));
+  const gl1 = (() => {
+    try {
+      return !!document.createElement('canvas').getContext('webgl');
+    } catch {
+      return false;
+    }
+  })();
+  const orb = document.querySelector('[data-orb]');
+  const info = {
+    ua: navigator.userAgent,
+    platform: tg()?.platform,
+    version: tg()?.version,
+    webgl2: WEBGL,
+    webgl1: gl1,
+    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    low: LOW,
+    cores: navigator.hardwareConcurrency,
+    memory: (navigator as any).deviceMemory,
+    dpr: devicePixelRatio,
+    viewport: [innerWidth, innerHeight],
+    hidden: document.hidden,
+    orb: orb ? { still: orb.getAttribute('data-still'), canvas: !!orb.querySelector('canvas'), fallback: !!orb.querySelector('.form-fallback') } : null,
+    draws3s: w.__draws,
+  };
+  request('POST', '/diag', info).catch(() => {});
 };
 
 // ---------- Время ----------
