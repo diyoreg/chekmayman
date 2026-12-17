@@ -128,7 +128,8 @@ const Segment = ({ on, children, onClick }: { on: boolean; children: React.React
   </button>
 );
 
-const inputCls = 'h-14 w-full rounded-full bg-[var(--c-field)] px-5 text-[20px] font-bold text-[var(--c-label)] outline-none focus:ring-2 focus:ring-[var(--c-accent)]';
+// min-w-0: у полей даты и времени в Chrome на Android своя минимальная ширина, без этого страница шире экрана.
+const inputCls = 'h-14 w-full min-w-0 rounded-full bg-[var(--c-field)] px-5 text-[20px] font-bold text-[var(--c-label)] outline-none focus:ring-2 focus:ring-[var(--c-accent)]';
 
 /** «Сейчас» или «раньше» с датой и временем. now: текущее время экрана (в демо замороженное). */
 export const QuitFields = ({ value, onChange, now, allowNow = true }: { value: QuitDraft; onChange: (q: QuitDraft) => void; now: Date; allowNow?: boolean }) => {
@@ -146,7 +147,7 @@ export const QuitFields = ({ value, onChange, now, allowNow = true }: { value: Q
         </div>
       )}
       {value.mode === 'earlier' && (
-        <div className={`${allowNow ? 'mt-4' : ''} grid grid-cols-[3fr_2fr] gap-3`}>
+        <div className={`${allowNow ? 'mt-4' : ''} grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3`}>
           <input type="date" aria-label={o.date} className={inputCls} value={value.date} max={today} onChange={(e) => onChange({ ...value, date: e.target.value })} />
           <input type="time" aria-label={o.time} className={inputCls} value={value.time} onChange={(e) => onChange({ ...value, time: e.target.value })} />
         </div>

@@ -53,7 +53,9 @@ const lum = (r: number, g: number, b: number) => {
 const layoutProblems = (page: Page) =>
   page.evaluate(() => {
     const out: string[] = [];
-    if (document.documentElement.scrollWidth > window.innerWidth) out.push('горизонтальная прокрутка');
+    // На телефоне слишком широкая страница расширяет и сам layout viewport: сравниваем с видимой областью.
+    const screenW = window.visualViewport?.width ?? window.innerWidth;
+    if (document.documentElement.scrollWidth > screenW + 0.5 || window.innerWidth > screenW + 0.5) out.push('страница шире экрана');
     document.querySelectorAll('body *').forEach((el) => {
       const e = el as HTMLElement;
       // Название в шапке при прокрутке обрезается многоточием намеренно: место между кнопками Telegram.
