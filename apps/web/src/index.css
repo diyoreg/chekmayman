@@ -1,0 +1,148 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/onest';
+
+@custom-variant short (@media (max-height: 820px));
+
+@theme {
+  --font-sans: 'Onest Variable', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/*
+ * Две темы, один акцент.
+ * --c-accent: и заливка кнопок, и зелёный для текста, иконок и полос. В тёмной теме это зелёный бренда
+ * #3DDC84 с тёмным текстом --c-on-accent, в светлой изумруд #0A6E42 с белым текстом: мятный на светлом
+ * не проходит контраст и остаётся только светом внутри живой формы.
+ * Живая форма в обеих темах одно и то же изумрудное тело (--c-form), поэтому текст и капсула на ней не меняются.
+ * В светлой теме страница чуть темнее, карточки белые: поверхности лежат над страницей, как и в тёмной.
+ *
+ * Контраст текста, тёмная: --c-label 17,9:1 и --c-label2 8,5:1 на фоне; --c-accent 11,0:1 на фоне, 10,0:1 на карточке.
+ * Светлая: --c-label 16,5:1 на фоне, 18,7:1 на карточке; --c-label2 6,3:1 на фоне, 7,2:1 на карточке, 5,9:1 на заливке;
+ * --c-accent 5,6:1 на фоне, 6,3:1 на карточке, 5,2:1 на заливке; белый на --c-accent 6,3:1.
+ * Выключенный переключатель к карточке: 3,2:1 в светлой, 3,7:1 в тёмной.
+ * Текст на форме: не меньше 4,5:1, проверяется по пикселям.
+ */
+:root {
+  color-scheme: dark;
+  --c-bg: #0a0c0b;
+  --c-card: #151917;
+  --c-card-2: #1d2220;
+  --c-fill: #242a27;
+  --c-fill-strong: #333b37;
+  --c-label: #f2f5f3;
+  --c-label2: #a4ada8;
+  --c-accent: #3ddc84;
+  --c-on-accent: #04130a;
+  --c-accent-soft: rgba(61, 220, 132, 0.14);
+  --c-hairline: rgba(255, 255, 255, 0.1);
+  --c-switch-off: #6a746f;
+  --c-chrome: rgba(255, 255, 255, 0.12);
+  --c-form: #0c6c45;
+  --c-form-light: #3ddc84;
+  --c-on-form: #f2f5f3;
+  --c-form-btn: #f2f5f3;
+  --c-form-btn-text: #0a0c0b;
+  --c-knob: #f2f5f3;
+  --safe-top: var(--content-top, calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
+  --safe-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-bg: #eef2ee;
+  --c-card: #ffffff;
+  --c-card-2: #f5f8f5;
+  --c-fill: #e3eae4;
+  --c-fill-strong: #ccd6cf;
+  --c-label: #0b1410;
+  --c-label2: #4f5a54;
+  --c-accent: #0a6e42;
+  --c-on-accent: #ffffff;
+  --c-accent-soft: rgba(10, 110, 66, 0.1);
+  --c-hairline: rgba(11, 20, 16, 0.1);
+  --c-switch-off: #87938c;
+  --c-chrome: rgba(11, 20, 16, 0.07);
+  --c-form-btn: #ffffff;
+  --c-knob: #ffffff;
+}
+html.mock {
+  --content-top: 100px;
+  --safe-bottom: 34px;
+}
+
+html,
+body {
+  background: var(--c-bg);
+  color: var(--c-label);
+}
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+/* Цифры везде обычные, пропорциональные: табличные у Onest рвут числа («1 2», «41 2»). */
+button {
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms;
+}
+button:active {
+  transform: scale(0.97);
+}
+:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Живая форма ---------- */
+
+.on-form {
+  color: var(--c-on-form);
+}
+/* На касание форма чуть сжимается, кромка на 150 мс ярче. */
+.orb-press {
+  transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 150ms;
+}
+.orb:active .orb-press {
+  transform: scale(0.97);
+  filter: brightness(1.16);
+}
+
+/* Закреплённый низ: сплошной фон, волосяная линия, когда под ним есть содержимое. */
+.bottom-bar {
+  background: var(--c-bg);
+  border-top: 1px solid transparent;
+}
+html[data-more] .bottom-bar {
+  border-top-color: var(--c-hairline);
+}
+
+/* Дыхание 4-4-4-4 на экране тяги: вдох, пауза, выдох, пауза. Дышит форма вместе с текстом внутри. */
+@keyframes breathe {
+  0% { transform: scale(0.82); }
+  25% { transform: scale(1); }
+  50% { transform: scale(1); }
+  75% { transform: scale(0.82); }
+  100% { transform: scale(0.82); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.breath {
+  transform: scale(var(--breath, 0.94));
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.static) .breath { animation: breathe 16s ease-in-out infinite; }
+  html:not(.static) .rise { animation: rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, .orb-press { transition: none !important; }
+  button:active, .orb:active .orb-press { transform: none; }
+}
+
+/* Снимки: без переходов, кадр сразу в конечном состоянии. */
+html.static *,
+html.static *::before,
+html.static *::after {
+  transition: none !important;
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@chekmayman/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env.local src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node24 --packages=external --alias:@chekmayman/core=../../packages/core/src/index.ts --outfile=dist/index.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chekmayman/core": "*",
+    "@hono/node-server": "^2.1.13",
+    "grammy": "^1.38.0",
+    "hono": "^4.10.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "tsx": "^4.20.0",
+    "vitest": "^5.1.2"
+  }
+}

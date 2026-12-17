@@ -1,0 +1,14 @@
+# Секреты: токены ботов и прочее. Никогда не в репозиторий.
+.env
+.env.*
+
+# Прототипы дизайна лежат локально, в репозиторий не идут. Рабочий код Mini App в apps/web.
+design/archive/
+design/v3-dark/
+
+node_modules/
+dist/
+test-results/
+playwright-report/
+apps/web/shots/
+.DS_Store

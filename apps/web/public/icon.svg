@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Знак Chekmayman!: зелёный круг на чёрном. -->
+  <rect width="256" height="256" rx="57" fill="#0A0C0B"/>
+  <circle cx="128" cy="128" r="76" fill="#3DDC84"/>
+</svg>

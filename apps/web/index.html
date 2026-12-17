@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0c0b" />
+    <link rel="icon" href="/icon.svg" />
+    <title>Chekmayman!</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      // Тема до первой отрисовки, чтобы экран не мигал. Полная логика и подписки в src/theme.ts.
+      (function () {
+        var p = new URLSearchParams(location.search).get('theme');
+        var t = window.Telegram && window.Telegram.WebApp;
+        var inTg = t && t.platform && t.platform !== 'unknown';
+        var theme = p === 'light' || p === 'dark' ? p : inTg ? t.colorScheme : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
