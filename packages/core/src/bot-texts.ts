@@ -25,9 +25,8 @@ const uz = {
   replyLapse: 'Bunday boʻladi. Ilovada belgilang: chekmagan kunlaringiz va tejalgan pul saqlanib qoladi.',
   openLapse: 'Ilovada belgilash',
   maintenance: 'Ilovada texnik ishlar ketmoqda. Birozdan keyin qaytib keling.',
-  received: 'Xabaringiz yuborildi. Javobni shu yerda olasiz.',
+  contact: (username: string) => `Savol yoki taklif boʻlsa, yozing: @${username}`,
   noSupport: 'Hozircha bot xabarlarga javob bermaydi. Ilovani oching.',
-  reply: 'Chekmayman! jamoasidan javob:',
 };
 
 export type BotTexts = typeof uz;
@@ -51,9 +50,8 @@ const ru: BotTexts = {
   replyLapse: 'Так бывает. Отметьте в приложении: дни без сигарет и деньги сохранятся.',
   openLapse: 'Отметить в приложении',
   maintenance: 'В приложении идут технические работы. Загляните чуть позже.',
-  received: 'Сообщение отправлено. Ответ придёт сюда.',
+  contact: (username) => `Если есть вопрос или предложение, пишите: @${username}`,
   noSupport: 'Пока бот не отвечает на сообщения. Откройте приложение.',
-  reply: 'Ответ команды Chekmayman!:',
 };
 
 /** Кириллица: строки и результаты функций через транслитерацию; единицы из core уже приходят по-узбекски. */

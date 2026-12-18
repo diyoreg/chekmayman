@@ -32,7 +32,10 @@ else if (env.NODE_ENV !== 'production') db = await (await import('./db/pglite'))
 if (db) await migrate(db);
 
 const webAppUrl = publicUrl ? `${publicUrl}/` : undefined;
-const bot = token && webAppUrl ? createBot({ token, webAppUrl, db, admins }) : undefined;
+// Контакт для связи: username Telegram, с @ или без.
+const support = env.SUPPORT_USERNAME?.trim().replace(/^@/, '') || null;
+if (support && !/^[A-Za-z0-9_]{5,32}$/.test(support)) console.error(`SUPPORT_USERNAME не похож на username Telegram: ${support}`);
+const bot = token && webAppUrl ? createBot({ token, webAppUrl, db, admins, support }) : undefined;
 const botUsername = () => {
   try {
     return bot?.botInfo.username ?? null;

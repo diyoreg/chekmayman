@@ -45,7 +45,7 @@ beforeEach(async () => {
   clock = Date.now();
   blocked = new Set();
   msgId = 100;
-  bot = createBot({ token: TOKEN, webAppUrl: URL, db, admins: [ADMIN], config: { botInfo: botInfo as any }, now: () => new Date(clock) });
+  bot = createBot({ token: TOKEN, webAppUrl: URL, db, admins: [ADMIN], support: 'support_test', config: { botInfo: botInfo as any }, now: () => new Date(clock) });
   bot.api.config.use(async (_prev, method, payload: any) => {
     calls.push({ method, payload, at: clock });
     if (blocked.has(payload?.chat_id)) return { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' } as any;
@@ -276,22 +276,13 @@ describe('команды и сообщения', () => {
     expect(sent(ADMIN).at(-1)!.payload.text).toBe('Рассылка закончена: доставлено 2, не доставлено 0');
   });
 
-  it('«написать боту»: сообщение уходит админу без имени, ответ админа возвращается человеку', async () => {
+  it('сообщение боту: в ответ контакт для связи, админу ничего не уходит и ничего не хранится', async () => {
     await onboard(42, new Date());
     await message(42, 'Не открывается экран');
-    expect(sent(ADMIN)[0].payload.text).toContain('Сообщение от 42 (ru)');
-    expect(sent(ADMIN)[0].payload.text).not.toContain('A');
-    const copy = calls.find((c) => c.method === 'copyMessage')!;
-    expect(copy.payload).toMatchObject({ chat_id: ADMIN, from_chat_id: 42 });
-    expect(sent(42).at(-1)!.payload.text).toBe('Сообщение отправлено. Ответ придёт сюда.');
-
-    const copyId = msgId - 1; // copyMessage, затем ответ человеку
-    await message(ADMIN, 'Обновите Telegram', { reply_to_message: { message_id: copyId, date: 0, chat: { id: ADMIN, type: 'private' } } });
-    expect(sent(42).at(-1)!.payload.text).toBe('Ответ команды Chekmayman!:\n\nОбновите Telegram');
-    expect(sent(ADMIN).at(-1)!.payload.text).toBe('Ответ отправлен');
-
-    // Удаление данных стирает и связи переписки.
-    await call('DELETE', '/me', undefined, (await login(42)).token);
-    expect((await db.query('select count(*)::int as n from support_messages')).rows[0].n).toBe(0);
+    expect(sent(42).at(-1)!.payload.text).toBe('Если есть вопрос или предложение, пишите: @support_test');
+    expect(sent(ADMIN)).toHaveLength(0);
+    expect(calls.filter((c) => c.method === 'copyMessage')).toHaveLength(0);
+    // Таблицы переписки больше нет.
+    expect((await db.query(`select to_regclass('support_messages') as t`)).rows[0].t).toBeNull();
   });
 });

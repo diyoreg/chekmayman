@@ -176,7 +176,6 @@ export const createApi = ({ db, botToken, diag = false, chatUrl = null, admins =
   /** Удалить все данные человека. Привычки, срывы и отметки поздравлений уходят каскадом. */
   api.delete('/me', async (c) => {
     await db.query('delete from users where id = $1', [c.get('uid')]);
-    await db.query('delete from support_messages where user_id = $1', [c.get('uid')]);
     return c.body(null, 204);
   });
 

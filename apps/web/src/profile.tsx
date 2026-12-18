@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CaretRight, ChatCircleText, Trash } from '@phosphor-icons/react';
+import { CaretRight, Trash } from '@phosphor-icons/react';
 import { CHECKIN_DEFAULT, LANGS, dayMonthText, fmt, timeText, type HabitUpdate } from '@chekmayman/core';
 import { HabitFields, QuitFields, habitDraft, habitValid, quitAtOf, quitDraft } from './fields';
 import { LANG_NAMES, useLang, useT } from './i18n';
@@ -19,8 +19,6 @@ const confirmAsync = (text: string) =>
     else resolve(window.confirm(text));
   });
 
-/** Вопрос боту: Mini App закрывается, человек оказывается в чате с ботом. */
-const askBot = () => tg()?.close?.();
 
 const LinkRow = ({ children, onClick, icon, first }: { children: React.ReactNode; onClick: () => void; icon?: React.ReactNode; first?: boolean }) => (
   <button onClick={onClick} className="block w-full px-5 text-left active:bg-[var(--c-card-2)]">
@@ -186,7 +184,6 @@ export const Profile = () => {
       <SectionHead>{p.about}</SectionHead>
       <Card className="py-1">
         <LinkRow first onClick={() => go('privacy')}>{p.policy}</LinkRow>
-        <LinkRow onClick={askBot} icon={<ChatCircleText size={22} weight="bold" aria-hidden />}>{p.ask}</LinkRow>
       </Card>
       <p className="mx-5 mt-3 text-[15px] leading-5 text-[var(--c-label2)]">{p.disclaimer}</p>
 
@@ -269,9 +266,6 @@ export const Privacy = () => {
             <p className="mt-1 text-[17px] leading-[24px]">{x.t}</p>
           </div>
         ))}
-      </Card>
-      <Card className="mt-3 py-1">
-        <LinkRow first onClick={askBot} icon={<ChatCircleText size={22} weight="bold" aria-hidden />}>{t.profile.ask}</LinkRow>
       </Card>
       <p className="mx-5 mt-5 text-[15px] leading-5 text-[var(--c-label2)]">{t.profile.disclaimer}</p>
     </Screen>

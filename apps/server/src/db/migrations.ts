@@ -85,4 +85,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
       create index support_messages_user on support_messages (user_id);
     `,
   },
+  {
+    // Переписка через бота убрана (18.12.2026): связи админ ↔ человек больше не нужны и не хранятся.
+    name: '004_no_support_relay',
+    sql: `drop table if exists support_messages;`,
+  },
 ];

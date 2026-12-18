@@ -9,8 +9,10 @@ type Deps = {
   /** Адрес Mini App со слешем на конце. */
   webAppUrl: string;
   db?: Db;
-  /** Telegram ID админов: служебные команды и сообщения «написать боту». */
+  /** Telegram ID админов: служебные команды и алерты. */
   admins?: number[];
+  /** Username для связи без @: его бот называет в ответ на любое сообщение. */
+  support?: string | null;
   config?: BotConfig<Context>;
   now?: () => Date;
 };
@@ -42,11 +44,10 @@ const smokeFreeDays = async (db: Db, uid: number, now: Date) => {
 };
 
 /**
- * Бот: /start с кнопкой Mini App, ответы на вечерний вопрос, «написать боту» (сообщения уходят админам,
- * их ответ возвращается человеку), служебные команды для админов. Поздравления и вечерний вопрос
- * рассылает планировщик (notify.ts).
+ * Бот: /start с кнопкой Mini App, ответы на вечерний вопрос, контакт для связи в ответ на любое
+ * сообщение, служебные команды для админов. Поздравления и вечерний вопрос рассылает планировщик (notify.ts).
  */
-export const createBot = ({ token, webAppUrl, db, admins = [], config, now = () => new Date() }: Deps) => {
+export const createBot = ({ token, webAppUrl, db, admins = [], support = null, config, now = () => new Date() }: Deps) => {
   const bot = new Bot(token, config);
   const isAdmin = (ctx: Context) => !!ctx.from && admins.includes(ctx.from.id);
 
@@ -172,46 +173,14 @@ export const createBot = ({ token, webAppUrl, db, admins = [], config, now = () 
     await ctx.reply(`Технические работы ${on ? 'включены' : 'выключены'}. Команды: /maintenance on, /maintenance off`);
   });
 
-  // ---------- «Написать боту» ----------
+  // ---------- Сообщения боту ----------
 
+  // Переписки через бота нет: на любой текст бот отвечает, куда писать (SUPPORT_USERNAME). Сообщения не
+  // храним и никому не пересылаем.
   bot.on('message', async (ctx) => {
     if (ctx.chat.type !== 'private' || ctx.message.text?.startsWith('/')) return;
-    const from = ctx.from.id;
-
-    // Админ отвечает на пересланное сообщение: ответ уходит человеку.
-    if (isAdmin(ctx)) {
-      const reply = ctx.message.reply_to_message;
-      if (!reply || !db) return;
-      const row = (
-        await db.query<{ user_id: number }>('select user_id from support_messages where admin_chat_id = $1 and admin_message_id = $2', [from, reply.message_id])
-      ).rows[0];
-      if (!row) return;
-      const lang = (await db.query<{ lang: string }>('select lang from users where id = $1', [row.user_id])).rows[0]?.lang;
-      const t = BOT_TEXTS[isLang(lang) ? lang : 'uz'];
-      const ok = await deliver(db, row.user_id, async () => {
-        if (ctx.message.text) await ctx.api.sendMessage(row.user_id, `${t.reply}\n\n${ctx.message.text}`);
-        else {
-          await ctx.api.sendMessage(row.user_id, t.reply);
-          await ctx.api.copyMessage(row.user_id, ctx.chat.id, ctx.message.message_id);
-        }
-      });
-      await ctx.reply(ok ? 'Ответ отправлен' : 'Не доставлено: человек остановил бота');
-      return;
-    }
-
     const t = BOT_TEXTS[await langOf(ctx)];
-    if (!admins.length || !db) return void (await ctx.reply(t.noSupport));
-    // Админу копия сообщения без имени отправителя: только Telegram ID и язык.
-    for (const admin of admins) {
-      try {
-        await ctx.api.sendMessage(admin, `Сообщение от ${from} (${ctx.from.language_code ?? 'язык неизвестен'}). Ответьте на него, чтобы ответить человеку.`);
-        const copy = await ctx.api.copyMessage(admin, ctx.chat.id, ctx.message.message_id);
-        await db.query('insert into support_messages (admin_chat_id, admin_message_id, user_id) values ($1, $2, $3) on conflict do nothing', [admin, copy.message_id, from]);
-      } catch (e) {
-        console.error('support relay', e);
-      }
-    }
-    await ctx.reply(t.received);
+    await ctx.reply(support ? t.contact(support) : t.noSupport);
   });
 
   bot.catch((err) => console.error('bot error', err.error));
