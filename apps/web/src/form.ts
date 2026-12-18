@@ -1,22 +1,16 @@
-import { HARMONICS } from './shape';
+import type { Theme } from './theme';
 
 /*
- * Живая форма «Nafas»: свой фрагментный шейдер, монтируется через ShaderMount из Paper Shaders
+ * Живая форма: свой фрагментный шейдер, монтируется через ShaderMount из Paper Shaders
  * (низкое разрешение, пауза при скрытой вкладке и за экраном, кадр по требованию).
  *
- * Это предмет, а не пятно: живая капля: основа силуэта из shape.ts, по контуру бегут волны, форма всё время переливается.
- * Свет у формы со смыслом: яркая кромка идёт дугой от 12 часов по часовой стрелке и показывает прогресс,
- * на её конце точка-блик. От кромки свет заходит в тело, остальной край тусклый.
- * Внутри тела медленно течёт шёлковый градиент одной зелёной семьи.
- * В тёмной теме кромка светится в черноту. В светлой камень лежит на бумаге: свечения нет, под ним
- * нейтральная тень, блик отступает от края, сам край очерчен тёмной линией.
- * Середина тела всегда остаётся в тоне, на котором читается текст.
+ * Это жемчужина: почти круг, край чуть дышит, вся форма медленно вращается (оборот примерно за полторы минуты).
+ * Тело светлое, с объёмом шара: свет сверху слева, к краю тон уходит в тень, по поверхности течёт перелив
+ * четырьмя оттенками темы, к краю перелив сильнее, как у перламутра.
+ * Свет у формы со смыслом: светлая кромка идёт дугой от 12 часов по часовой стрелке и показывает прогресс,
+ * снаружи вдоль неё мягкое свечение. Дуга и свет стоят на месте, вращается только сама жемчужина.
+ * Середина тела всегда остаётся светлой: тёмный текст на ней читается в любом кадре.
  */
-
-const f = (n: number) => n.toFixed(4);
-// Силуэт: постоянные гармоники из shape.ts, их фазы слегка качаются во времени.
-const SWAY = ['0.9 * sin(t * 0.43)', '1.3 * sin(t * 0.37 + 1.0)', '2.0 * sin(t * 0.52 + 2.0)'];
-const SHAPE_SUM = HARMONICS.map(([k, amp, phase], i) => `    + ${f(amp)} * cos(${f(k)} * a - ${f(phase)} + u_wobble * ${SWAY[i]})`).join('\n');
 
 export const FORM_FRAGMENT = `#version 300 es
 precision highp float;
@@ -26,31 +20,31 @@ uniform mediump float u_time;
 uniform mediump vec2 u_resolution;
 uniform mediump float u_pixelRatio;
 
-uniform vec2 u_center;     // полюс тела в долях контейнера, x вправо, y вниз
+uniform vec2 u_center;     // центр в долях контейнера, x вправо, y вниз
 uniform float u_radius;    // радиус в долях половины меньшей стороны
-uniform float u_wobble;    // насколько силуэт живёт: 0 = неподвижный
-uniform float u_turn;      // поворот силуэта, радианы
+uniform float u_wobble;    // насколько край живёт и форма вращается: 0 = неподвижный круг
+uniform float u_turn;      // начальный поворот перелива, радианы
 uniform float u_arcStart;  // где начинается светлая дуга: доля оборота по часовой стрелке от 12 часов
 uniform float u_arc;       // длина дуги в долях оборота: на главном это прогресс до следующего этапа
-uniform float u_dot;       // точка-блик на конце дуги: 1 есть, 0 нет
-uniform vec3 u_shade;      // тело вдали от света
-uniform vec3 u_body;       // середина тела, под текстом
-uniform vec3 u_lit;        // тело у светлой дуги: светлее этого под текстом не бывает
-uniform vec3 u_tint;       // второй оттенок течения внутри
-uniform vec3 u_edge;       // свет кромки
-uniform vec3 u_hot;        // сердцевина светлой линии и точка
-uniform vec4 u_halo;       // свечение снаружи вдоль дуги (цвет и сила)
-uniform vec4 u_shadow;     // контактная тень под телом (цвет и сила)
-uniform vec4 u_rim;        // линия по всему краю (цвет и сила)
-uniform float u_limb;      // с какой доли радиуса свет заходит в тело
-uniform float u_inset;     // отступ светлой линии от края, в долях радиуса
-uniform float u_line;      // толщина светлой линии, в долях радиуса
-uniform float u_fade;      // 1: к границам холста свечение и тень сходят на нет
+uniform vec3 u_base;       // тело: основной тон
+uniform vec3 u_deep;       // тень у края
+uniform vec3 u_iri0;       // четыре оттенка перелива по кругу
+uniform vec3 u_iri1;
+uniform vec3 u_iri2;
+uniform vec3 u_iri3;
+uniform float u_iri;       // сила перелива
+uniform vec3 u_edge;       // светлая кромка дуги
+uniform vec4 u_halo;       // свечение снаружи (цвет и сила)
+uniform float u_fade;      // 1: к границам холста свечение сходит на нет
 uniform float u_grain;
+uniform vec2 u_shade;      // объём: тон в тени и на свету (множители)
+uniform float u_spec;      // сила блика
 
 out vec4 fragColor;
 
 const float TWO_PI = 6.28318530718;
+// Вращение: радиан в секунду, оборот примерно за 90 секунд.
+const float SPIN = 0.07;
 
 // Хеш для зерна: proceduralHash21 из Paper Shaders (Apache-2.0).
 float hash(vec2 p) {
@@ -59,17 +53,22 @@ float hash(vec2 p) {
   return fract(p.x * p.y);
 }
 
-// Силуэт: радиус гальки по углу, в долях u_radius.
+// Край: почти круг, по нему медленно бегут слабые волны и вращаются вместе с телом.
 float shape(float a, float t) {
-  a -= u_turn;
-  return 1.0
-${SHAPE_SUM}
-    // Живое течение: волны бегут по контуру в разные стороны, форма заметно переливается.
-    // Сверху над подписью волны слабее, чтобы светлая кромка не подходила к тексту.
-    + u_wobble * (1.0 - 0.7 * pow(max(sin(a + u_turn), 0.0), 2.0)) * (0.026 * cos(2.0 * a - t * 0.83)
-                + 0.019 * cos(3.0 * a + t * 0.67 + 1.3)
-                + 0.012 * cos(4.0 * a - t * 1.21 + 2.1)
-                + 0.007 * cos(5.0 * a + t * 1.57 + 0.4));
+  a -= u_turn + u_wobble * SPIN * t;
+  return 1.0 + u_wobble * (0.011 * cos(2.0 * a - t * 0.37 + 0.6)
+                         + 0.007 * cos(3.0 * a + t * 0.29 + 1.9)
+                         + 0.004 * cos(4.0 * a - t * 0.47 + 2.7));
+}
+
+// Перелив: четыре оттенка по кругу, переходы мягкие.
+vec3 iridescence(float x) {
+  x = fract(x) * 4.0;
+  float f = smoothstep(0.0, 1.0, fract(x));
+  if (x < 1.0) return mix(u_iri0, u_iri1, f);
+  if (x < 2.0) return mix(u_iri1, u_iri2, f);
+  if (x < 3.0) return mix(u_iri2, u_iri3, f);
+  return mix(u_iri3, u_iri0, f);
 }
 
 void main() {
@@ -80,7 +79,7 @@ void main() {
   vec2 c = vec2(u_center.x, 1.0 - u_center.y) * size;
   vec2 p = (px - c) / unit;
 
-  float R0 = u_radius * (1.0 + u_wobble * 0.013 * sin(t * 0.9));
+  float R0 = u_radius * (1.0 + u_wobble * 0.006 * sin(t * 0.7));
   float r = length(p);
   float R = R0 * shape(atan(p.y, p.x), t);
   float rho = r / R;
@@ -88,67 +87,55 @@ void main() {
   float aa = 1.4 / (unit * R * u_pixelRatio);
   float inside = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rho);
 
-  // Положение на светлой дуге: g идёт от 0 в её начале до u_arc в конце, вне дуги уходит в минус или дальше.
+  // Объём шара: нормаль из положения в круге, свет сверху слева и чуть спереди.
+  vec2 d = p / R;
+  float z = sqrt(max(0.0, 1.0 - rc * rc));
+  vec3 n = vec3(d * min(1.0, 1.0 / max(rho, 1e-3)), z);
+  vec3 L = normalize(vec3(-0.42, 0.52, 0.74));
+  float diff = clamp(dot(n, L), 0.0, 1.0);
+  float spec = pow(clamp(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 18.0);
+
+  // Перелив вращается вместе с телом: координаты поворачиваются со временем.
+  float spin = u_turn + u_wobble * SPIN * t;
+  vec2 q = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * d;
+  // Мягкое течение без складок: искажение слабее единицы по производной.
+  q += 0.22 * sin(q.yx * 2.1 + vec2(0.11, 0.08) * t + vec2(1.3, 0.4));
+  q += 0.11 * sin(q.yx * 3.7 - vec2(0.07, 0.12) * t + vec2(2.9, 1.7));
+  // Пятна (произведение синусов даёт округлые ячейки, а не полосы) и медленные волны вокруг центра.
+  float blob = sin(q.x * 2.3 + 0.6) * sin(q.y * 1.9 - 0.4) + 0.5 * sin(q.x * 1.1 - q.y * 1.6 + 2.2);
+  float ang = atan(q.y, q.x);
+  float swirl = sin(2.0 * ang + 1.4 * length(q)) + 0.5 * sin(3.0 * ang - 0.9);
+  // Главное у перламутра: оттенок зависит от угла к поверхности, к краю перелив идёт кольцами.
+  float phase = 0.7 * (1.0 - z) + 0.16 * blob + 0.07 * swirl + spin / TWO_PI;
+  vec3 iri = iridescence(phase);
+
+  // У края перелив сильнее (как у перламутра под углом), в середине тон спокойнее.
+  float rim = smoothstep(0.3, 1.0, rc);
+  vec3 col = mix(u_base, iri, u_iri * (0.4 + 0.6 * rim));
+  // Тень у края со стороны, противоположной свету.
+  col = mix(col, u_deep, smoothstep(0.6, 1.0, rc) * (0.7 - 0.2 * diff));
+  col *= mix(u_shade.x, u_shade.y, diff);
+  col = mix(col, vec3(1.0), spec * u_spec);
+
+  // Светлая дуга: g идёт от 0 в её начале до u_arc в конце, вне дуги уходит в минус или дальше.
   float g = fract(atan(p.x, p.y) / TWO_PI - u_arcStart);
   if (g > 0.5 * (1.0 + u_arc)) g -= 1.0;
   float full = step(0.999, u_arc);
-  // Оба конца дуги мягкие. С точкой свет держится до неё и плавно гаснет за ней, как хвост кометы,
-  // примерно за треть четверти оборота: линия не обрывается.
-  float endFrom = u_arc - mix(0.07, 0.006, u_dot);
-  float endTo = u_arc + mix(0.07, 0.085, u_dot);
-  float onArc = max(full, smoothstep(0.0, mix(0.07, 0.03, u_dot), g) * (1.0 - smoothstep(endFrom, endTo, g)));
+  float onArc = max(full, smoothstep(0.0, 0.07, g) * (1.0 - smoothstep(u_arc - 0.07, u_arc + 0.07, g)));
+  onArc *= step(0.004, u_arc);
   float along = clamp(g / max(u_arc, 1e-3), 0.0, 1.0);
-  // Свет вдоль дуги набирает силу к её концу; для тела и свечения края дуги мягче.
-  float power = onArc * mix(0.5, 1.0, max(full, along));
-  float near = max(full, smoothstep(-0.05, 0.08, g) * (1.0 - smoothstep(u_arc - 0.03, u_arc + 0.07, g)));
-  near *= step(0.004, u_arc);
-
-  // Течение внутри: несколько шагов синусного искажения, без текстур.
-  vec2 q = p * 1.05 + vec2(0.11 * t, -0.08 * t);
-  for (float i = 1.0; i <= 4.0; i++) {
-    q += (0.62 / i) * sin(q.yx * (1.2 * i) + vec2(0.29, 0.21) * t * i + i * 1.7);
-  }
-  float flow = 0.5 + 0.5 * sin(q.x + q.y);
-  float flow2 = 0.5 + 0.5 * sin(q.x * 0.6 - q.y * 0.9 + 2.0);
-
-  // Тон тела: у светлой дуги оно светлее, вдали от неё глубже; течение добавляет складки.
-  float fold = (flow - 0.5) * (1.0 - 0.3 * rc * rc);
-  float v = 0.40 + 0.34 * near * rc * rc + 0.46 * fold;
-  vec3 col = mix(u_shade, u_body, smoothstep(0.0, 0.52, v));
-  col = mix(col, u_lit, smoothstep(0.42, 0.95, v));
-  col = mix(col, u_tint, 0.5 * flow2 * (1.0 - smoothstep(0.2, 0.95, v)));
-
-  // Свет заходит в тело от кромки и собирается в яркую линию. В светлой теме линия отступает от края.
-  float lineOut = 1.0 - u_inset;
-  float outer = 1.0 - step(1e-4, u_inset) * smoothstep(lineOut, lineOut + 0.6 * u_inset, rc);
-  float enter = smoothstep(u_limb, lineOut, rc);
-  col = mix(col, u_edge, enter * enter * enter * 0.8 * power * outer);
-  float line = smoothstep(lineOut - u_line, lineOut - 0.25 * u_line, rc) * outer * power;
+  // Свет вдоль дуги набирает силу к её концу.
+  float power = onArc * mix(0.55, 1.0, max(full, along));
+  float line = smoothstep(0.94, 0.98, rc) * power;
   col = mix(col, u_edge, line);
-  col = mix(col, u_hot, line * line * smoothstep(0.55, 1.0, along + full) * 0.75);
 
-  // Точка-блик на конце дуги.
-  float endTurn = (u_arcStart + u_arc) * TWO_PI;
-  vec2 endDir = vec2(sin(endTurn), cos(endTurn));
-  vec2 endAt = endDir * R0 * shape(atan(endDir.y, endDir.x), t) * (lineOut - 0.5 * u_line);
-  float endD = length(p - endAt) / u_radius;
-  float hasDot = u_dot * (1.0 - full) * step(0.004, u_arc);
-  col = mix(col, u_hot, (1.0 - smoothstep(0.016, 0.04, endD)) * hasDot);
-
-  // Линия по всему краю: в темноте тусклая зелёная, на бумаге тёмная, чтобы край был чётким.
-  col = mix(col, u_rim.rgb, smoothstep(0.972, 1.0, rc) * u_rim.a * (1.0 - line));
-
-  // Зерно: по пикселям холста, неподвижное.
   float grain = hash(gl_FragCoord.xy) - 0.5;
   col += grain * u_grain;
 
-  // Снаружи: свечение вдоль дуги и вокруг точки; на бумаге вместо него контактная тень под телом.
+  // Снаружи: слабое свечение по всему краю и сильнее вдоль дуги.
   float outD = max(r - R, 0.0) / u_radius;
-  float glow = u_halo.a * (exp(-outD / 0.13) * (0.08 + 0.92 * near * mix(0.45, 1.0, max(full, along))) + 0.7 * hasDot * exp(-endD / 0.07));
-  vec2 ps = p + vec2(0.0, 0.10 * u_radius);
-  float sd = (length(ps) - R0 * shape(atan(ps.y, ps.x), t)) / u_radius;
-  float shadow = u_shadow.a * (1.0 - smoothstep(-0.10, 0.25, sd));
-  vec4 around = vec4(u_halo.rgb * glow + u_shadow.rgb * shadow, glow + shadow);
+  float glow = u_halo.a * exp(-outD / 0.12) * (0.07 + 0.93 * power);
+  vec4 around = vec4(u_halo.rgb * glow, glow);
   around.rgb += grain * u_grain * 0.5 * glow;
   // К границам холста всё сходит на нет: шва на странице нет, даже когда блок сжат на выдохе.
   vec2 e = min(px, size - px) / size;
@@ -164,36 +151,53 @@ const rgba = (h: string, a: number): [number, number, number, number] => [...hex
 
 export type FormPalette = Record<string, number | number[]>;
 
-/** Тёмная тема: глубокий изумруд, кромка светится акцентом в черноту. */
-export const formDark = (accent = '#3ddc84'): FormPalette => ({
-  u_shade: hex('#04302a'),
-  u_body: hex('#095a3c'),
-  u_lit: hex('#107a47'),
-  u_tint: hex('#07504e'),
-  u_edge: hex(accent),
-  u_hot: hex('#d4ffe6'),
-  u_halo: rgba(accent, 0.34),
-  u_shadow: rgba('#000000', 0),
-  u_rim: rgba(accent, 0.16),
-  u_limb: 0.8,
-  u_inset: 0,
-  u_line: 0.028,
-  u_grain: 0.028,
-});
+/** Перелив формы у каждой темы. Оттенки те же, что у .sheen в index.css. */
+const PALETTES: Record<Theme, FormPalette> = {
+  // Перламутр: тёплый белый, розовый, сиреневый, голубой, шампань. Объём и блик сильнее: тело очень светлое.
+  pearl: {
+    u_base: hex('#efece7'),
+    u_deep: hex('#a8a1b6'),
+    u_iri0: hex('#f4d2da'),
+    u_iri1: hex('#d8d2f2'),
+    u_iri2: hex('#cde6f3'),
+    u_iri3: hex('#efe4d4'),
+    u_iri: 0.8,
+    u_edge: hex('#ffffff'),
+    u_halo: rgba('#f1eee9', 0.26),
+    u_grain: 0.02,
+    u_shade: [0.84, 1.04],
+    u_spec: 0.8,
+  },
+  // Синий #5086c3: барвинок, бирюза, лёд. Тело не темнее #5086c3 там, где текст.
+  blue: {
+    u_base: hex('#5f92cc'),
+    u_deep: hex('#2b4c7c'),
+    u_iri0: hex('#6d9fd8'),
+    u_iri1: hex('#8a8fd8'),
+    u_iri2: hex('#68a5d8'),
+    u_iri3: hex('#93b8e6'),
+    u_iri: 0.85,
+    u_edge: hex('#e4eeff'),
+    u_halo: rgba('#5086c3', 0.32),
+    u_grain: 0.024,
+    u_shade: [0.95, 1.03],
+    u_spec: 0.55,
+  },
+  // Розовый #f8b9c1: персик, сирень, абрикос, бледно-розовый.
+  pink: {
+    u_base: hex('#f8bfc6'),
+    u_deep: hex('#b47b8b'),
+    u_iri0: hex('#fbd3cf'),
+    u_iri1: hex('#eabfe0'),
+    u_iri2: hex('#f9d9c0'),
+    u_iri3: hex('#fde4e8'),
+    u_iri: 0.8,
+    u_edge: hex('#fff3f5'),
+    u_halo: rgba('#f8b9c1', 0.32),
+    u_grain: 0.022,
+    u_shade: [0.95, 1.03],
+    u_spec: 0.55,
+  },
+};
 
-/** Светлая тема: камень лежит на бумаге. Без свечения, с тенью, блик-серп отступает от края, край тёмный. */
-export const formLight = (): FormPalette => ({
-  u_shade: hex('#0a5a3e'),
-  u_body: hex('#0c6c45'),
-  u_lit: hex('#107a47'),
-  u_tint: hex('#0a6a5e'),
-  u_edge: hex('#3ddc84'),
-  u_hot: hex('#d9ffe9'),
-  u_halo: rgba('#3ddc84', 0),
-  u_shadow: rgba('#0b2a1c', 0.16),
-  u_rim: rgba('#053a2a', 0.7),
-  u_limb: 0.84,
-  u_inset: 0.024,
-  u_line: 0.02,
-  u_grain: 0.024,
-});
+export const formPalette = (theme: Theme) => PALETTES[theme];

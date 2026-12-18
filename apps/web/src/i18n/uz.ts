@@ -131,6 +131,8 @@ export const uz = {
   profile: {
     title: 'Profil',
     lang: 'Til',
+    theme: 'Ilova rangi',
+    themes: { pearl: 'Marvarid', blue: 'Koʻk', pink: 'Pushti' },
     habit: 'Maʼlumotlarim',
     perDay: 'Kuniga',
     price: 'Quti narxi',
@@ -164,7 +166,7 @@ export const uz = {
       { h: 'Saqlaymiz', t: 'Telegram ID, tanlangan til, vaqt mintaqasi, bildirishnoma sozlamalari, tashlagan sana, chekib qoʻygan kunlar sanasi va chekish haqidagi raqamlar: kuniga nechta, quti narxi, qutidagi soni, chekkan yillar.' },
       { h: 'Saqlamaymiz', t: 'Ism, telefon raqami va rasm.' },
       { h: 'Qayerda', t: 'Yevropa Ittifoqidagi serverda (Niderlandiya). Hech kimga berilmaydi.' },
-      { h: 'Telegram bulutida', t: 'Tashlash sabablaringiz va chekish istagini yenggan paytlaringiz Telegram bulutida saqlanadi, bizning serverga tushmaydi.' },
+      { h: 'Telegram bulutida', t: 'Tashlash sabablaringiz, chekish istagini yenggan paytlaringiz va ilova rangi Telegram bulutida saqlanadi, bizning serverga tushmaydi.' },
       { h: 'Botga yozganda', t: 'Xabaringiz Telegram orqali jamoaga yetkaziladi, ismingiz koʻrsatilmaydi. Xabar matnini serverda saqlamaymiz.' },
       { h: 'Qanday oʻchirish', t: 'Profilda «Barcha maʼlumotlarimni oʻchirish» tugmasini bosing: serverdagi va Telegram bulutidagi hamma narsa darhol oʻchadi.' },
     ],

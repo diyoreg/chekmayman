@@ -80,9 +80,11 @@ describe('сервер', () => {
     expect((await post(app, startUpdate('ru'), SECRET)).status).toBe(200);
     expect((await post(app, startUpdate('uz'), SECRET)).status).toBe(200);
 
-    const [ru, uz] = calls.filter((c) => c.method === 'sendMessage').map((c) => c.payload);
-    expect(ru.text).toContain('Здравствуйте');
+    // Приветствие подписью к картинке; картинка одна на все языки.
+    const [ru, uz] = calls.filter((c) => c.method === 'sendPhoto').map((c) => c.payload);
+    expect(ru.photo).toBe('https://test.example/welcome.png');
+    expect(ru.caption).toContain('Здравствуйте');
     expect(ru.reply_markup.inline_keyboard[0][0]).toEqual({ text: 'Открыть приложение', web_app: { url: 'https://test.example/' } });
-    expect(uz.text).toContain('Assalomu alaykum');
+    expect(uz.caption).toContain('Assalomu alaykum');
   });
 });

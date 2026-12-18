@@ -50,9 +50,11 @@ const VARIANTS: Record<string, string> = {
   'profile-paused': 'screen=profile&paused=1',
 };
 const LANGS = ['uz', 'uz-Cyrl', 'ru'] as const;
-const THEMES = ['dark', 'light'] as const;
+// Цвета приложения. Всё, что от цвета не зависит (зоны нажатия, вёрстка, анимация), проверяется на основном.
+const THEMES = ['pearl', 'blue', 'pink'] as const;
 type Theme = (typeof THEMES)[number];
-const BG: Record<Theme, string> = { dark: '#0a0c0b', light: '#eef2ee' };
+const MAIN: Theme = 'pearl';
+const BG = '#0b0b0d';
 
 const settle = async (page: Page) => {
   await page.waitForLoadState('networkidle');
@@ -171,7 +173,7 @@ for (const theme of THEMES) {
           expect(report).toEqual([]);
         });
 
-        test('зоны нажатия не меньше 44×44 pt', async ({ page }) => {
+        if (theme === MAIN) test('зоны нажатия не меньше 44×44 pt', async ({ page }) => {
           await open(page, screen, theme);
           const small = await page.$$eval('button, a, input, [role=button], [role=switch], label', (els) =>
             els
@@ -186,7 +188,7 @@ for (const theme of THEMES) {
           expect(small).toEqual([]);
         });
 
-        test('текст не обрезан, нет горизонтальной прокрутки и интерпунктов', async ({ page }) => {
+        if (theme === MAIN) test('текст не обрезан, нет горизонтальной прокрутки и интерпунктов', async ({ page }) => {
           await open(page, screen, theme);
           expect(await layoutProblems(page)).toEqual([]);
         });
@@ -227,133 +229,136 @@ for (const theme of THEMES) {
       });
     }
 
-    test('форма живая: без static шейдер рисует кадры и картинка меняется', async ({ page }) => {
-      await countDraws(page);
-      await open(page, 'home', theme, '');
-      await page.waitForTimeout(600);
-      expect(await drawsDuring(page, 2000)).toBeGreaterThan(10);
-      const clip = await orbClip(page);
-      const a = await page.screenshot({ clip, animations: 'allow' });
-      await page.waitForTimeout(1000);
-      const b = await page.screenshot({ clip, animations: 'allow' });
-      expect(changed(a, b)).toBeGreaterThan(0.2);
-    });
-
-    test('форма на паузе, когда вкладка скрыта', async ({ page }) => {
-      await countDraws(page);
-      await open(page, 'home', theme, '');
-      await page.evaluate(() => {
-        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      await page.waitForTimeout(300);
-      expect(await drawsDuring(page, 2000)).toBe(0);
-    });
-
-    test('форма на паузе, когда ушла под шапку, и снова живая после возврата', async ({ page }) => {
-      await countDraws(page);
-      await open(page, 'home', theme, '');
-      // Главный экран короткий: добавляем места снизу, чтобы форму можно было увести под шапку целиком.
-      await page.evaluate(() => {
-        document.body.style.paddingBottom = '600px';
-        scrollTo(0, 560);
-      });
-      await page.waitForTimeout(600);
-      expect(await drawsDuring(page, 2000)).toBe(0);
-      await page.evaluate(() => scrollTo(0, 0));
-      await page.waitForTimeout(600);
-      expect(await drawsDuring(page, 1000)).toBeGreaterThan(5);
-    });
-
-    for (const screen of ['home', 'help']) {
-      // На экране тяги таймер при этом идёт: ноль кадров значит, что он шейдер не перерисовывает.
-      test(`${screen}: при prefers-reduced-motion форма неподвижна`, async ({ page }) => {
-        await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Дальше от цвета не зависит: только на основном.
+    if (theme === MAIN) {
+      test('форма живая: без static шейдер рисует кадры и картинка меняется', async ({ page }) => {
         await countDraws(page);
-        await open(page, screen, theme, '');
-        await expect(page.locator('[data-orb]').first()).toHaveAttribute('data-still', '1');
+        await open(page, 'home', theme, '');
+        await page.waitForTimeout(600);
+        expect(await drawsDuring(page, 2000)).toBeGreaterThan(10);
+        const clip = await orbClip(page);
+        const a = await page.screenshot({ clip, animations: 'allow' });
         await page.waitForTimeout(1000);
-        if (screen === 'help') {
-          const before = await page.locator('[data-tick]').textContent();
-          await page.waitForTimeout(1200);
-          expect(await page.locator('[data-tick]').textContent()).not.toBe(before);
-        }
-        // Ни одного кадра шейдера за 3 секунды и ни одной идущей CSS-анимации.
-        expect(await drawsDuring(page, 3000)).toBe(0);
+        const b = await page.screenshot({ clip, animations: 'allow' });
+        expect(changed(a, b)).toBeGreaterThan(0.2);
+      });
+
+      test('форма на паузе, когда вкладка скрыта', async ({ page }) => {
+        await countDraws(page);
+        await open(page, 'home', theme, '');
+        await page.evaluate(() => {
+          Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+          Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await page.waitForTimeout(300);
+        expect(await drawsDuring(page, 2000)).toBe(0);
+      });
+
+      test('форма на паузе, когда ушла под шапку, и снова живая после возврата', async ({ page }) => {
+        await countDraws(page);
+        await open(page, 'home', theme, '');
+        // Главный экран короткий: добавляем места снизу, чтобы форму можно было увести под шапку целиком.
+        await page.evaluate(() => {
+          document.body.style.paddingBottom = '600px';
+          scrollTo(0, 560);
+        });
+        await page.waitForTimeout(600);
+        expect(await drawsDuring(page, 2000)).toBe(0);
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.waitForTimeout(600);
+        expect(await drawsDuring(page, 1000)).toBeGreaterThan(5);
+      });
+
+      for (const screen of ['home', 'help']) {
+        // На экране тяги таймер при этом идёт: ноль кадров значит, что он шейдер не перерисовывает.
+        test(`${screen}: при prefers-reduced-motion форма неподвижна`, async ({ page }) => {
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await countDraws(page);
+          await open(page, screen, theme, '');
+          await expect(page.locator('[data-orb]').first()).toHaveAttribute('data-still', '1');
+          await page.waitForTimeout(1000);
+          if (screen === 'help') {
+            const before = await page.locator('[data-tick]').textContent();
+            await page.waitForTimeout(1200);
+            expect(await page.locator('[data-tick]').textContent()).not.toBe(before);
+          }
+          // Ни одного кадра шейдера за 3 секунды и ни одной идущей CSS-анимации.
+          expect(await drawsDuring(page, 3000)).toBe(0);
+          const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+          expect(running).toBe(0);
+        });
+      }
+
+      test('help: ?static=1 замораживает форму и анимации', async ({ page }) => {
+        await countDraws(page);
+        await open(page, 'help', theme);
+        await page.waitForTimeout(500);
+        expect(await drawsDuring(page, 2000)).toBe(0);
         const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
         expect(running).toBe(0);
       });
-    }
 
-    test('help: ?static=1 замораживает форму и анимации', async ({ page }) => {
-      await countDraws(page);
-      await open(page, 'help', theme);
-      await page.waitForTimeout(500);
-      expect(await drawsDuring(page, 2000)).toBe(0);
-      const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
-      expect(running).toBe(0);
-    });
-
-    test('цифры не табличные: числа не рвутся, тикающее стоит в блоке постоянной ширины', async ({ page }) => {
-      for (const screen of SCREENS) {
-        await open(page, screen, theme);
-        const res = await page.evaluate(() => {
-          const tabular: string[] = [];
-          document.querySelectorAll('body *').forEach((el) => {
-            if (el.closest('[data-mock]')) return;
-            const own = [...el.childNodes].some((n) => n.nodeType === 3 && /\d/.test(n.textContent!));
-            if (own && getComputedStyle(el).fontVariantNumeric.includes('tabular')) tabular.push(el.textContent!.trim().slice(0, 30));
+      test('цифры не табличные: числа не рвутся, тикающее стоит в блоке постоянной ширины', async ({ page }) => {
+        for (const screen of SCREENS) {
+          await open(page, screen, theme);
+          const res = await page.evaluate(() => {
+            const tabular: string[] = [];
+            document.querySelectorAll('body *').forEach((el) => {
+              if (el.closest('[data-mock]')) return;
+              const own = [...el.childNodes].some((n) => n.nodeType === 3 && /\d/.test(n.textContent!));
+              if (own && getComputedStyle(el).fontVariantNumeric.includes('tabular')) tabular.push(el.textContent!.trim().slice(0, 30));
+            });
+            const loose = [...document.querySelectorAll<HTMLElement>('[data-ticking]')].filter((e) => getComputedStyle(e).display !== 'inline-block' || !e.style.width).map((e) => e.textContent!);
+            return { tabular, loose, ticking: document.querySelectorAll('[data-ticking]').length };
           });
-          const loose = [...document.querySelectorAll<HTMLElement>('[data-ticking]')].filter((e) => getComputedStyle(e).display !== 'inline-block' || !e.style.width).map((e) => e.textContent!);
-          return { tabular, loose, ticking: document.querySelectorAll('[data-ticking]').length };
+          expect(res.tabular, screen).toEqual([]);
+          expect(res.loose, screen).toEqual([]);
+          if (screen === 'home') expect(res.ticking).toBe(1);
+          if (screen === 'help') expect(res.ticking).toBe(2);
+        }
+      });
+
+      test('help: «Oʻtib ketdi» первую минуту тональная, потом акцентная', async ({ page }) => {
+        await open(page, 'help', theme, '&static=1&tick=10');
+        const button = page.locator('[data-calm]');
+        await expect(button).toHaveAttribute('data-calm', '1');
+        const calm = await button.evaluate((e) => getComputedStyle(e).backgroundColor);
+        await open(page, 'help', theme);
+        await expect(button).toHaveAttribute('data-calm', '0');
+        expect(await button.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(calm);
+      });
+
+      test('community: своя строка приглушена и без места, пока показ в рейтинге выключен', async ({ page }) => {
+        await open(page, 'community', theme);
+        const you = page.locator('[data-you]');
+        await expect(you).toHaveAttribute('data-you', 'hidden');
+        await expect(you).toContainText('—');
+        await page.getByRole('switch').click();
+        await expect(you).toHaveAttribute('data-you', 'shown');
+        await expect(you).toContainText('37');
+      });
+
+      test('слабое устройство (?low=1): холст до 0,25 Мп и около 30 кадров в секунду, пауза при скрытой вкладке', async ({ page }) => {
+        await countDraws(page);
+        await open(page, 'home', theme, '&low=1');
+        await page.waitForTimeout(600);
+        const pixels = await page.evaluate(() => {
+          const c = document.querySelector('canvas')!;
+          return c.width * c.height;
         });
-        expect(res.tabular, screen).toEqual([]);
-        expect(res.loose, screen).toEqual([]);
-        if (screen === 'home') expect(res.ticking).toBe(1);
-        if (screen === 'help') expect(res.ticking).toBe(2);
-      }
-    });
-
-    test('help: «Oʻtib ketdi» первую минуту тональная, потом акцентная', async ({ page }) => {
-      await open(page, 'help', theme, '&static=1&tick=10');
-      const button = page.locator('[data-calm]');
-      await expect(button).toHaveAttribute('data-calm', '1');
-      const calm = await button.evaluate((e) => getComputedStyle(e).backgroundColor);
-      await open(page, 'help', theme);
-      await expect(button).toHaveAttribute('data-calm', '0');
-      expect(await button.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(calm);
-    });
-
-    test('community: своя строка приглушена и без места, пока показ в рейтинге выключен', async ({ page }) => {
-      await open(page, 'community', theme);
-      const you = page.locator('[data-you]');
-      await expect(you).toHaveAttribute('data-you', 'hidden');
-      await expect(you).toContainText('—');
-      await page.getByRole('switch').click();
-      await expect(you).toHaveAttribute('data-you', 'shown');
-      await expect(you).toContainText('37');
-    });
-
-    test('слабое устройство (?low=1): холст до 0,25 Мп и около 30 кадров в секунду, пауза при скрытой вкладке', async ({ page }) => {
-      await countDraws(page);
-      await open(page, 'home', theme, '&low=1');
-      await page.waitForTimeout(600);
-      const pixels = await page.evaluate(() => {
-        const c = document.querySelector('canvas')!;
-        return c.width * c.height;
+        expect(pixels).toBeLessThanOrEqual(250_000);
+        const draws = await drawsDuring(page, 2000);
+        expect(draws).toBeGreaterThan(20);
+        expect(draws).toBeLessThan(75);
+        await page.evaluate(() => {
+          Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await page.waitForTimeout(300);
+        expect(await drawsDuring(page, 1500)).toBe(0);
       });
-      expect(pixels).toBeLessThanOrEqual(250_000);
-      const draws = await drawsDuring(page, 2000);
-      expect(draws).toBeGreaterThan(20);
-      expect(draws).toBeLessThan(75);
-      await page.evaluate(() => {
-        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      await page.waitForTimeout(300);
-      expect(await drawsDuring(page, 1500)).toBe(0);
-    });
+    }
 
     // ---------- Узкий Android 360×800 ----------
 
@@ -361,7 +366,7 @@ for (const theme of THEMES) {
       test.use({ viewport: { width: 360, height: 800 } });
 
       // Русский длиннее узбекского: вёрстка проверяется на всех трёх языках.
-      for (const screen of SCREENS) {
+      for (const screen of theme === MAIN ? SCREENS : []) {
         for (const lang of LANGS) {
           test(`${screen} ${lang}: вёрстка и снимок`, async ({ page }) => {
             await open(page, screen, theme, `&static=1&lang=${lang}`);
@@ -408,13 +413,12 @@ async function drawsDuring(page: Page, ms: number) {
   return (await page.evaluate(() => (window as any).__draws as number)) - a;
 }
 
-// ---------- Откуда берётся тема ----------
+// ---------- Всегда тёмная, цвет приложения ----------
 
-/** Подставной Telegram.WebApp: запоминает, в какие цвета его красили, и умеет сменить тему. */
-const fakeTelegram = (page: Page, colorScheme: Theme, platform = 'ios') =>
+/** Подставной Telegram.WebApp: запоминает, в какие цвета его красили. */
+const fakeTelegram = (page: Page, colorScheme: 'light' | 'dark', platform = 'ios') =>
   page.addInitScript(
     ([scheme, plat]) => {
-      const handlers: Record<string, () => void> = {};
       const calls: string[][] = [];
       (window as any).__tgCalls = calls;
       (window as any).Telegram = {
@@ -425,11 +429,7 @@ const fakeTelegram = (page: Page, colorScheme: Theme, platform = 'ios') =>
           setHeaderColor: (c: string) => calls.push(['header', c]),
           setBackgroundColor: (c: string) => calls.push(['background', c]),
           setBottomBarColor: (c: string) => calls.push(['bottomBar', c]),
-          onEvent: (name: string, cb: () => void) => (handlers[name] = cb),
-          switchTheme(next: string) {
-            this.colorScheme = next;
-            handlers.themeChanged?.();
-          },
+          onEvent() {},
         },
       };
     },
@@ -441,77 +441,44 @@ const pageBg = (page: Page) => page.evaluate(() => getComputedStyle(document.bod
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
 
 test.describe('тема', () => {
-  for (const theme of THEMES) {
-    test(`вне Telegram берётся из prefers-color-scheme: ${theme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: theme });
-      await page.goto('./?screen=home&static=1');
-      await settle(page);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      expect(await pageBg(page)).toBe(rgb(BG[theme]));
-    });
-
-    test(`в Telegram берётся из colorScheme, шапка, фон и нижняя панель красятся под неё: ${theme}`, async ({ page }) => {
-      const system = theme === 'light' ? 'dark' : 'light';
-      await page.emulateMedia({ colorScheme: system });
-      await fakeTelegram(page, theme);
-      await page.goto('./?screen=home&static=1');
-      await settle(page);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      expect(await tgColors(page)).toEqual({ header: BG[theme], background: BG[theme], bottomBar: BG[theme] });
-    });
-  }
-
-  test('themeChanged переключает тему на лету вместе с цветами Telegram', async ({ page }) => {
-    await fakeTelegram(page, 'dark');
-    await page.goto('./?screen=home&static=1');
-    await settle(page);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.evaluate(() => (window as any).Telegram.WebApp.switchTheme('light'));
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    expect(await pageBg(page)).toBe(rgb(BG.light));
-    expect(await tgColors(page)).toEqual({ header: BG.light, background: BG.light, bottomBar: BG.light });
-    await page.evaluate(() => (window as any).Telegram.WebApp.switchTheme('dark'));
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    expect(await tgColors(page)).toEqual({ header: BG.dark, background: BG.dark, bottomBar: BG.dark });
-  });
-
-  test('смена системной темы вне Telegram подхватывается без перезагрузки', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto('./?screen=home&static=1');
-    await settle(page);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.emulateMedia({ colorScheme: 'light' });
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  });
-
-  test('скрипт Telegram вне Telegram (platform unknown) не решает за систему', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await fakeTelegram(page, 'light', 'unknown');
-    await page.goto('./?screen=home&static=1');
-    await settle(page);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  });
-
-  // Для листа sheets/0-accent.png: главный экран с акцентом по умолчанию и с более бирюзовым.
-  for (const accent of ['3ddc84', '45d9a0']) {
-    test(`?accent=${accent}: акцент тёмной темы подменяется, контраст сохраняется`, async ({ page }) => {
-      await page.goto(`./?screen=home&static=1&theme=dark&accent=${accent}`);
-      await settle(page);
-      const used = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--c-accent').trim());
-      expect(used).toBe(`#${accent}`);
-      const res = await new AxeBuilder({ page }).withTags(['wcag2aa']).exclude('[data-mock]').analyze();
-      expect(res.violations.map((v) => v.id)).toEqual([]);
-      await page.screenshot({ path: `shots/accent/dark-home-${accent}.png` });
-      await expectContrast(page, `акцент ${accent}`);
-    });
-  }
-
-  test('?theme= сильнее Telegram и системы', async ({ page }) => {
+  test('светлая тема Telegram и системы не действует: приложение тёмное, шапка и панели в цвет фона', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await fakeTelegram(page, 'light');
-    await page.goto('./?screen=home&static=1&theme=dark');
+    await page.goto('./?screen=home&static=1');
     await settle(page);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    expect(await tgColors(page)).toEqual({ header: BG.dark, background: BG.dark, bottomBar: BG.dark });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pearl');
+    expect(await pageBg(page)).toBe(rgb(BG));
+    expect(await tgColors(page)).toEqual({ header: BG, background: BG, bottomBar: BG });
+  });
+
+  test('выбор цвета запоминается на устройстве и действует с первой отрисовки', async ({ page }) => {
+    await page.goto('./?screen=profile&static=1');
+    await settle(page);
+    await page.getByRole('radio', { name: 'Pushti' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pink');
+    await expect(page.getByRole('radio', { name: 'Pushti' })).toHaveAttribute('aria-checked', 'true');
+    await page.goto('./?screen=home&static=1');
+    // До запуска приложения: тему ставит строчка в index.html.
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('pink');
+    await settle(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pink');
+  });
+
+  test('?theme= сильнее выбора с устройства', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('chekmayman:theme', 'pink'));
+    await page.goto('./?screen=home&static=1&theme=blue');
+    await settle(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'blue');
+  });
+
+  test('у каждого цвета своя живая форма', async ({ page }) => {
+    const shots: Buffer[] = [];
+    for (const theme of THEMES) {
+      await page.goto(`./?screen=home&static=1&theme=${theme}`);
+      await settle(page);
+      shots.push(await page.screenshot({ clip: await orbClip(page) }));
+    }
+    expect(changed(shots[0], shots[1])).toBeGreaterThan(0.5);
+    expect(changed(shots[1], shots[2])).toBeGreaterThan(0.5);
   });
 });

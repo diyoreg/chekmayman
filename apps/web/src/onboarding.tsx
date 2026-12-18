@@ -18,7 +18,7 @@ export const CheckRow = ({ on, onClick, children, role, first }: { on: boolean; 
       {/* Выбор одного (радио) круглый, независимые согласия квадратные. */}
       <span
         aria-hidden
-        className={`flex shrink-0 items-center justify-center ${role === 'radio' ? 'h-7 w-7 rounded-full' : 'h-[26px] w-[26px] rounded-[7px]'} ${on ? 'bg-[var(--c-accent)] text-[var(--c-on-accent)]' : 'border-2 border-[var(--c-switch-off)]'}`}
+        className={`flex shrink-0 items-center justify-center ${role === 'radio' ? 'h-7 w-7 rounded-full' : 'h-[26px] w-[26px] rounded-[7px]'} ${on ? 'accent-fill' : 'border-2 border-[var(--c-switch-off)]'}`}
       >
         {on && <Check size={16} weight="bold" />}
       </span>
@@ -73,7 +73,7 @@ export const Onboarding = () => {
     <Screen tabbar={false} bottom={step === 3 ? 132 : 92}>
       <div className="mx-5 mt-2 flex gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step + 1} aria-label={o.step(step + 1, STEPS)}>
         {Array.from({ length: STEPS }, (_, i) => (
-          <span key={i} className={`h-1.5 flex-1 rounded-full ${i === step ? 'bg-[var(--c-accent)]' : i < step ? 'bg-[var(--c-accent)] opacity-60' : 'bg-[var(--c-fill-strong)]'}`} />
+          <span key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? 'accent-fill' : 'bg-[var(--c-fill-strong)]'}`} />
         ))}
       </div>
       <h1 className="mx-5 mt-6 text-[40px] font-extrabold leading-[44px] tracking-[-0.02em] short:text-[32px] short:leading-9">{title}</h1>

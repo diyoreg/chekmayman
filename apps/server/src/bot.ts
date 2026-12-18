@@ -56,6 +56,9 @@ export const createBot = ({ token, webAppUrl, db, admins = [], config, now = () 
     return row && isLang(row.lang) ? row.lang : langFromTelegram(ctx.from?.language_code);
   };
   const maintenance = async (ctx: Context) => !!db && !isAdmin(ctx) && (await getSetting(db, 'maintenance', false));
+  // Картинка приветствия (надпись «Chekmayman!» на белом, одна на все языки) лежит рядом с Mini App.
+  // Первый раз Telegram скачивает её по адресу, дальше шлём file_id из ответа.
+  let welcomePhoto: string | null = null;
 
   bot.command('start', async (ctx) => {
     const t = BOT_TEXTS[await langOf(ctx)];
@@ -63,8 +66,16 @@ export const createBot = ({ token, webAppUrl, db, admins = [], config, now = () 
     await db?.query('update users set blocked_at = null where id = $1', [ctx.from!.id]);
     if (await maintenance(ctx)) return void (await ctx.reply(t.maintenance));
     const days = db ? await smokeFreeDays(db, ctx.from!.id, now()) : null;
-    const text = days?.counting && days.current >= 1 ? t.startBack(days.current) : t.start;
-    await ctx.reply(text, { reply_markup: new InlineKeyboard().webApp(t.open, webAppUrl) });
+    const kb = new InlineKeyboard().webApp(t.open, webAppUrl);
+    if (days?.counting && days.current >= 1) return void (await ctx.reply(t.startBack(days.current), { reply_markup: kb }));
+    try {
+      const msg = await ctx.replyWithPhoto(welcomePhoto ?? `${webAppUrl}welcome.png`, { caption: t.start, reply_markup: kb });
+      welcomePhoto ??= msg.photo?.at(-1)?.file_id ?? null;
+    } catch (e) {
+      if (e instanceof GrammyError && e.error_code === 403) throw e;
+      // Картинка не дошла (адрес недоступен Telegram): приветствие текстом.
+      await ctx.reply(t.start, { reply_markup: kb });
+    }
   });
 
   // Свой Telegram ID: нужен, чтобы назначить админа (переменная ADMIN_IDS).

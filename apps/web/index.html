@@ -4,18 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0a0c0b" />
-    <link rel="icon" href="/icon.svg" />
+    <meta name="theme-color" content="#0b0b0d" />
+    <link rel="icon" href="/icon.png" />
     <title>Chekmayman!</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
-      // Тема до первой отрисовки, чтобы экран не мигал. Полная логика и подписки в src/theme.ts.
+      // Цвет приложения до первой отрисовки, чтобы экран не мигал. Полная логика в src/theme.ts.
       (function () {
+        var ok = { pearl: 1, blue: 1, pink: 1 };
         var p = new URLSearchParams(location.search).get('theme');
-        var t = window.Telegram && window.Telegram.WebApp;
-        var inTg = t && t.platform && t.platform !== 'unknown';
-        var theme = p === 'light' || p === 'dark' ? p : inTg ? t.colorScheme : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+        var v = null;
+        try { v = localStorage.getItem('chekmayman:theme'); } catch (e) {}
+        document.documentElement.dataset.theme = ok[p] ? p : ok[v] ? v : 'pearl';
       })();
     </script>
   </head>

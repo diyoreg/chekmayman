@@ -49,7 +49,9 @@ beforeEach(async () => {
   bot.api.config.use(async (_prev, method, payload: any) => {
     calls.push({ method, payload, at: clock });
     if (blocked.has(payload?.chat_id)) return { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' } as any;
-    return { ok: true, result: method === 'sendMessage' || method === 'copyMessage' ? { message_id: ++msgId, date: 0, chat: { id: payload.chat_id, type: 'private' } } : true } as any;
+    const msg = { message_id: ++msgId, date: 0, chat: { id: payload.chat_id, type: 'private' } };
+    if (method === 'sendPhoto') return { ok: true, result: { ...msg, photo: [{ file_id: 'small', width: 90, height: 51 }, { file_id: 'welcome-id', width: 1280, height: 720 }] } } as any;
+    return { ok: true, result: method === 'sendMessage' || method === 'copyMessage' ? msg : true } as any;
   });
   app = createApp({ staticRoot: '.', api: createApi({ db, botToken: TOKEN, admins: [ADMIN], botUsername: () => 'chekmayman_test_bot' }) });
 });
@@ -168,8 +170,9 @@ describe('поздравления с этапами', () => {
     expect(sent(42)).toHaveLength(2); // 1 и 2 дня
     expect((await call('POST', '/lapse', { kind: 'slip' }, token)).status).toBe(201);
     // Срыв записан «сейчас» по настоящим часам, новая серия идёт от него.
+    // Первое поздравление после срыва снова «1 день». Днём к концу прогона успевает и «2 дня», ночью нет.
     await run(Date.now() + DAY, Date.now() + 2 * DAY, 30 * MIN);
-    expect(sent(42).at(-1)!.payload.text).toContain(`Этап пройден: 1${NB}день`);
+    expect(sent(42)[2].payload.text).toContain(`Этап пройден: 1${NB}день`);
   });
 });
 
@@ -213,8 +216,14 @@ describe('вечерний вопрос', () => {
 describe('команды и сообщения', () => {
   it('/start: язык из профиля, вернувшемуся сколько дней он не курит', async () => {
     clock = Date.now();
+    // Новому: картинка с приветствием; второй раз картинка уходит по file_id, без скачивания.
     await message(50, '/start');
-    expect(sent(50)[0].payload.text).toContain('Здравствуйте');
+    const photos = () => calls.filter((c) => c.method === 'sendPhoto');
+    expect(photos()[0].payload.photo).toBe(`${URL}welcome.png`);
+    expect(photos()[0].payload.caption).toContain('Здравствуйте');
+    expect(photos()[0].payload.reply_markup.inline_keyboard[0][0].web_app.url).toBe(URL);
+    await message(52, '/start');
+    expect(photos()[1].payload.photo).toBe('welcome-id');
     await onboard(51, new Date(Date.now() - 4 * DAY - HOUR), 'uz');
     await message(51, '/start');
     expect(sent(51)[0].payload.text).toBe(`Chekmayotganingizga 4${NB}kun boʻldi. Davom etamiz!`);

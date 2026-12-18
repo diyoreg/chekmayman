@@ -3,6 +3,7 @@ import { DEFAULT_TZ, NO_STREAKS, PER_CIG, isLang, isTimeZone, langFromTelegram, 
 import { HABIT, NOW, PLANNED_AT, QUIT_AT, demoStreaks } from './data';
 import { setLang } from './i18n';
 import { MAX_REASONS, REASONS_KEY, REASON_LEN, addCraving, cloudStore, cravingKey, parseCravings, parseReasons, removeCraving } from './cloud';
+import { THEME_FORCED, isTheme, setTheme, type Theme } from './theme';
 
 /*
  * Состояние приложения. Два режима:
@@ -212,16 +213,21 @@ export const undoLapse = async () => {
   set({ lapse: null });
 };
 
-// ---------- Облако Telegram: причины и записи о тяге ----------
+// ---------- Облако Telegram: причины, записи о тяге, цвет приложения ----------
 
 const cloud = cloudStore(MODE === 'demo');
 
-/** Причины и счёт тяги подгружаются после входа и экран не держат: без них всё работает. */
+const THEME_KEY = 'theme';
+const ours = (k: string) => k === REASONS_KEY || k === THEME_KEY || k.startsWith('cr_');
+
+/** Причины, счёт тяги и цвет приложения подгружаются после входа и экран не держат: без них всё работает. */
 const loadCloud = async () => {
   try {
     const keys = await cloud.keys();
-    const v = await cloud.get(keys.filter((k) => k === REASONS_KEY || k.startsWith('cr_')));
+    const v = await cloud.get(keys.filter(ours));
     set({ reasons: parseReasons(v[REASONS_KEY]), cravings: parseCravings(Object.entries(v).filter(([k]) => k.startsWith('cr_')).map(([, x]) => x)).length });
+    // Цвет, выбранный на другом устройстве.
+    if (!THEME_FORCED && isTheme(v[THEME_KEY])) setTheme(v[THEME_KEY]);
   } catch {
     // Облако недоступно: экран тяги покажет общие причины.
   }
@@ -256,6 +262,15 @@ export const saveReasons = async (list: string[]) => {
   set({ reasons });
 };
 
+/** Цвет приложения: сразу на экран и на это устройство, в облако для других устройств. */
+export const saveTheme = (theme: Theme) => {
+  setTheme(theme);
+  tg()?.HapticFeedback?.selectionChanged?.();
+  cloud.set(THEME_KEY, theme).catch(() => {
+    // Облако недоступно: цвет остаётся на этом устройстве.
+  });
+};
+
 const haptic = (type: 'success') => tg()?.HapticFeedback?.notificationOccurred?.(type);
 
 // ---------- Всплывающее сообщение с отменой ----------
@@ -286,7 +301,7 @@ export const deleteAll = async () => {
   if (MODE === 'live') await request('DELETE', '/me');
   try {
     const keys = await cloud.keys();
-    await cloud.remove(keys.filter((k) => k === REASONS_KEY || k.startsWith('cr_')));
+    await cloud.remove(keys.filter(ours));
   } catch {
     // Облако недоступно: на сервере данных уже нет, записи в облаке Telegram удалятся при следующем удалении.
   }

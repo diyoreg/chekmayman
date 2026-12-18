@@ -8,79 +8,108 @@
 }
 
 /*
- * Две темы, один акцент.
- * --c-accent: и заливка кнопок, и зелёный для текста, иконок и полос. В тёмной теме это зелёный бренда
- * #3DDC84 с тёмным текстом --c-on-accent, в светлой изумруд #0A6E42 с белым текстом: мятный на светлом
- * не проходит контраст и остаётся только светом внутри живой формы.
- * Живая форма в обеих темах одно и то же изумрудное тело (--c-form), поэтому текст и капсула на ней не меняются.
- * В светлой теме страница чуть темнее, карточки белые: поверхности лежат над страницей, как и в тёмной.
+ * Приложение всегда тёмное. Три цвета приложения (theme.ts): перламутр (основной), синий #5086c3, розовый #f8b9c1.
+ * --c-accent: текст, иконки, обводки цвета темы. У синей темы он чуть светлее #5086c3 (#6c9cd4), чтобы
+ * мелкий текст проходил 4,5:1 и на заливках, и на сообщении с отменой.
+ * Заливки цвета темы (главная кнопка, переключатель, полосы): класс .accent-fill, ровный тон темы и поверх
+ * него лёгкий перелив, как у живой формы. Текст на заливке тёмный во всех темах.
+ * Живая форма светлая во всех темах, текст и капсула на ней тёмные.
+ * .sheen: перламутровый круг (знак бренда, кнопка «Yordam», выбор цвета) цветами своей темы; .t-pearl,
+ * .t-blue, .t-pink задают цвета темы элементу независимо от выбранной (образцы в профиле).
+ * Цвета перелива повторены в form.ts для шейдера: менять вместе.
  *
- * Контраст текста, тёмная: --c-label 17,9:1 и --c-label2 8,5:1 на фоне; --c-accent 11,0:1 на фоне, 10,0:1 на карточке.
- * Светлая: --c-label 16,5:1 на фоне, 18,7:1 на карточке; --c-label2 6,3:1 на фоне, 7,2:1 на карточке, 5,9:1 на заливке;
- * --c-accent 5,6:1 на фоне, 6,3:1 на карточке, 5,2:1 на заливке; белый на --c-accent 6,3:1.
- * --c-danger (удаление данных): 7,8:1 на карточке в тёмной, 6,5:1 в светлой.
- * Выключенный переключатель к карточке: 3,2:1 в светлой, 3,7:1 в тёмной.
- * Текст на форме: не меньше 4,5:1, проверяется по пикселям.
+ * Контраст: --c-label 17,9:1 на фоне, 13,9:1 на заливке; --c-label2 8,2:1 на фоне, 5,7:1 на сообщении.
+ * --c-accent: перламутр от 11,7:1, синий 6,9:1 на фоне и 4,7:1 на сообщении, розовый от 8,2:1.
+ * Тёмный текст на заливке темы: перламутр 16,2:1, синий 5,2:1, розовый 11,9:1.
+ * Выключенный переключатель к карточке 3,6:1. --c-danger 6,5:1 на карточке. Текст на форме проверяется по пикселям.
  */
 :root {
   color-scheme: dark;
-  --c-bg: #0a0c0b;
-  --c-card: #151917;
-  --c-card-2: #1d2220;
+  --c-bg: #0b0b0d;
+  --c-card: #161618;
+  --c-card-2: #1e1e21;
   /* Сообщение с отменой: светлее карточек, чтобы отделялось от страницы. */
-  --c-toast: #333b37;
-  --c-toast-text: #f2f5f3;
+  --c-toast: #2e2e33;
+  --c-toast-text: #f4f4f5;
   --c-toast-action: var(--c-accent);
-  --c-fill: #242a27;
-  --c-fill-strong: #333b37;
+  --c-fill: #252528;
+  --c-fill-strong: #36363b;
   /* Переключатель «Раньше / Сейчас / Позже»: выбранный сегмент светлее дорожки, а не темнее. */
-  --c-seg-track: #242a27;
-  --c-seg-on: #3a433e;
-  --c-label: #f2f5f3;
-  --c-label2: #a4ada8;
-  --c-accent: #3ddc84;
-  --c-on-accent: #04130a;
-  --c-accent-soft: rgba(61, 220, 132, 0.14);
+  --c-seg-track: #252528;
+  --c-seg-on: #3d3d43;
+  --c-label: #f4f4f5;
+  --c-label2: #a7a7ae;
+  --c-on-accent: #0b0b0d;
   --c-hairline: rgba(255, 255, 255, 0.1);
-  --c-switch-off: #6a746f;
+  --c-switch-off: #6e6e76;
   --c-chrome: rgba(255, 255, 255, 0.12);
-  --c-form: #0c6c45;
-  --c-form-light: #3ddc84;
-  --c-on-form: #f2f5f3;
-  --c-form-btn: #f2f5f3;
-  --c-form-btn-text: #0a0c0b;
-  --c-knob: #f2f5f3;
-  --c-danger: #ff8a80;
-  --c-field: #242a27;
+  --c-on-form: #0b0b0d;
+  --c-form-btn: #0b0b0d;
+  --c-form-btn-text: #f4f4f5;
+  /* Ручка переключателя: светлая на серой дорожке, тёмная на заливке темы. */
+  --c-knob: #f4f4f5;
+  /* Красный удаления: отличим от розовой темы. */
+  --c-danger: #ff6b6b;
+  --c-field: #252528;
   --safe-top: var(--content-top, calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
   --safe-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
-:root[data-theme='light'] {
-  color-scheme: light;
-  --c-bg: #eef2ee;
-  --c-card: #ffffff;
-  --c-card-2: #f5f8f5;
-  /* В светлой теме сообщение тёмное: на белых карточках светлое читалось бы как поле ввода. */
-  --c-toast: #1b2420;
-  --c-toast-text: #ffffff;
-  --c-toast-action: #3ddc84;
-  --c-fill: #e3eae4;
-  --c-fill-strong: #ccd6cf;
-  --c-seg-track: #e3eae4;
-  --c-seg-on: #ffffff;
-  --c-label: #0b1410;
-  --c-label2: #4f5a54;
-  --c-accent: #0a6e42;
-  --c-on-accent: #ffffff;
-  --c-accent-soft: rgba(10, 110, 66, 0.1);
-  --c-hairline: rgba(11, 20, 16, 0.1);
-  --c-switch-off: #87938c;
-  --c-chrome: rgba(11, 20, 16, 0.07);
-  --c-form-btn: #ffffff;
-  --c-knob: #ffffff;
-  --c-danger: #b3261e;
-  /* Поля ввода в светлой теме белые: заливка #e3eae4 на странице #eef2ee почти не видна. */
-  --c-field: #ffffff;
+/* Перламутр: тёплый белый, перелив розовым, сиреневым, голубым и мятным. */
+:root,
+.t-pearl {
+  --c-accent: #f1eee9;
+  --c-accent-solid: #ece9e4;
+  --c-accent-soft: rgba(241, 238, 233, 0.12);
+  /* Подпись «Yordam»: в перламутре приглушённая, иначе похожа на выбранную вкладку. */
+  --c-help-label: var(--c-label2);
+  --sheen-0: #f4d2da;
+  --sheen-1: #d8d2f2;
+  --sheen-2: #cde6f3;
+  --sheen-3: #efe4d4;
+  --sheen-deep: rgba(150, 142, 166, 0.55);
+}
+/* Синий #5086c3: перелив в барвинок, лёд и бирюзу. */
+:root[data-theme='blue'],
+.t-blue {
+  --c-accent: #6c9cd4;
+  --c-accent-solid: #5086c3;
+  --c-accent-soft: rgba(80, 134, 195, 0.2);
+  --c-help-label: var(--c-accent);
+  --sheen-0: #6d9fd8;
+  --sheen-1: #8a8fd8;
+  --sheen-2: #68a5d8;
+  --sheen-3: #93b8e6;
+  --sheen-deep: rgba(30, 52, 92, 0.6);
+}
+/* Розовый #f8b9c1: перелив в персик, сирень и абрикос. */
+:root[data-theme='pink'],
+.t-pink {
+  --c-accent: #f8b9c1;
+  --c-accent-solid: #f8b9c1;
+  --c-accent-soft: rgba(248, 185, 193, 0.14);
+  --c-help-label: var(--c-accent);
+  --sheen-0: #fbd3cf;
+  --sheen-1: #eabfe0;
+  --sheen-2: #f9d9c0;
+  --sheen-3: #fde4e8;
+  --sheen-deep: rgba(150, 92, 110, 0.5);
+}
+/* Заливка цвета темы: ровный тон и поверх мягкий перелив его же оттенками. */
+.accent-fill {
+  background-color: var(--c-accent-solid);
+  background-image: linear-gradient(115deg, color-mix(in srgb, var(--sheen-0) 70%, transparent), transparent 38%, color-mix(in srgb, var(--sheen-2) 60%, transparent) 72%, color-mix(in srgb, var(--sheen-1) 55%, transparent));
+  color: var(--c-on-accent);
+}
+/* Перламутровый круг: блик слева сверху, тень у края и три мягких пятна перелива (без шва в центре). */
+.sheen {
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.75) 0, rgba(255, 255, 255, 0.28) 15%, rgba(255, 255, 255, 0) 36%),
+    radial-gradient(circle at 46% 42%, rgba(0, 0, 0, 0) 50%, var(--sheen-deep) 100%),
+    radial-gradient(ellipse 75% 60% at 25% 80%, var(--sheen-0) 0, transparent 72%),
+    radial-gradient(ellipse 70% 75% at 88% 60%, var(--sheen-2) 0, transparent 72%),
+    radial-gradient(ellipse 80% 55% at 65% 10%, var(--sheen-1) 0, transparent 72%),
+    var(--c-accent-solid);
 }
 html.mock {
   --content-top: 100px;

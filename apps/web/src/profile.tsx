@@ -4,7 +4,8 @@ import { CHECKIN_DEFAULT, LANGS, dayMonthText, fmt, timeText, type HabitUpdate }
 import { HabitFields, QuitFields, habitDraft, habitValid, quitAtOf, quitDraft } from './fields';
 import { LANG_NAMES, useLang, useT } from './i18n';
 import { CheckRow } from './onboarding';
-import { askWriteAccess, deleteAll, getApp, saveHabit, saveLang, saveNotify, useApp, useNow, type Notify } from './store';
+import { askWriteAccess, deleteAll, getApp, saveHabit, saveLang, saveNotify, saveTheme, useApp, useNow, type Notify } from './store';
+import { THEMES, useTheme } from './theme';
 import { BottomBar, Card, HeadLink, LargeTitle, PrimaryButton, Screen, SectionHead, ToggleRow } from './ui';
 
 const go = (screen: string) => window.dispatchEvent(new CustomEvent('go', { detail: screen }));
@@ -55,6 +56,27 @@ const TimeRow = ({ label, value, onSave }: { label: string; value: string; onSav
         className="h-11 min-w-0 rounded-full bg-[var(--c-fill)] px-4 text-[17px] font-bold text-[var(--c-label)] outline-none focus:ring-2 focus:ring-[var(--c-accent)]"
       />
     </label>
+  );
+};
+
+/** Цвет приложения: три перламутровых круга, выбранный обведён, подпись под ним жирнее. */
+const ThemePicker = () => {
+  const p = useT().profile;
+  const current = useTheme();
+  return (
+    <div role="radiogroup" aria-label={p.theme} className="flex justify-around px-3 py-4">
+      {THEMES.map((th) => {
+        const on = th === current;
+        return (
+          <button key={th} role="radio" aria-checked={on} onClick={() => saveTheme(th)} className="flex min-w-[88px] flex-col items-center gap-2 rounded-[18px] py-1">
+            <span className={`flex h-[60px] w-[60px] items-center justify-center rounded-full ring-2 ${on ? 'ring-[var(--c-label)]' : 'ring-transparent'}`}>
+              <span className={`sheen t-${th} block h-12 w-12`} />
+            </span>
+            <span className={`text-[15px] ${on ? 'font-bold text-[var(--c-label)]' : 'font-medium text-[var(--c-label2)]'}`}>{p.themes[th]}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 };
 
@@ -144,6 +166,11 @@ export const Profile = () => {
           {t.common.error}
         </p>
       )}
+
+      <SectionHead>{p.theme}</SectionHead>
+      <Card>
+        <ThemePicker />
+      </Card>
 
       <SectionHead>{p.lang}</SectionHead>
       <Card className="py-1">

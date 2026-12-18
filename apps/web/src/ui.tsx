@@ -2,9 +2,8 @@ import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, 
 import { ShaderMount } from '@paper-design/shaders-react';
 import { BookOpen, CheckCircle, Heartbeat, House, UsersThree } from '@phosphor-icons/react';
 import { useT } from './i18n';
-import { FORM_FRAGMENT, formDark, formLight } from './form';
-import { SHAPE_BOX, shapePath, shapePoint } from './shape';
-import { ACCENT, useTheme } from './theme';
+import { FORM_FRAGMENT, formPalette } from './form';
+import { useTheme } from './theme';
 
 export type Tab = 'home' | 'health' | 'help' | 'community' | 'learn';
 
@@ -29,26 +28,21 @@ const useReducedMotion = () => {
 // ---------- Живая форма ----------
 
 /**
- * Как форма стоит в своём холсте. center: полюс в долях холста; radius: в долях половины меньшей стороны;
- * wobble: насколько силуэт живёт; turn: поворот силуэта; arcStart и arc: светлая дуга по часовой стрелке
- * от 12 часов, в долях оборота; dot: точка-блик на её конце; fade: гасить ли свечение к границам холста.
+ * Как форма стоит в своём холсте. center: центр в долях холста; radius: в долях половины меньшей стороны;
+ * wobble: насколько край живёт и форма вращается (0: неподвижный круг); turn: начальный поворот перелива;
+ * arcStart и arc: светлая дуга по часовой стрелке от 12 часов, в долях оборота; fade: гасить ли свечение
+ * к границам холста.
  */
-export type Pose = { center: [number, number]; radius: number; wobble: number; turn: number; arcStart: number; arc: number; dot: boolean; fade: boolean };
+export type Pose = { center: [number, number]; radius: number; wobble: number; turn: number; arcStart: number; arc: number; fade: boolean };
 
-/** Рамка силуэта смещена от полюса: полюс сдвигается так, чтобы галька стояла по центру холста. */
-const centered = (radius: number, w: number, h: number): [number, number] => {
-  const unit = Math.min(w, h) / 2;
-  return [0.5 - (SHAPE_BOX.dx * radius * unit) / w, 0.5 - (SHAPE_BOX.dy * radius * unit) / h];
-};
-
-/** Главный экран: тело целиком, светлая дуга показывает прогресс до следующего этапа. Без точки на конце: дуга мягко гаснет. */
-export const poseProgress = (progress: number): Pose => ({ center: centered(0.83, 438, 488), radius: 0.83, wobble: 1, turn: 0, arcStart: 0, arc: Math.max(0, Math.min(1, progress)), dot: false, fade: true });
-/** Экран тяги: то же тело меньше, свет слева сверху без точки: здесь кромка ничего не отсчитывает. */
-export const POSE_BREATH: Pose = { center: centered(0.78, 438, 472), radius: 0.78, wobble: 1, turn: 0, arcStart: 0.74, arc: 0.4, dot: false, fade: true };
-/** Обложка Bilim: галька целиком справа на карточке, свет сверху справа. */
-export const POSE_COVER: Pose = { center: [0.735, 0.5], radius: 0.76, wobble: 0, turn: 0, arcStart: 0.92, arc: 0.42, dot: false, fade: false };
-/** Шапка статьи: та же галька меньше; статья прочитана, поэтому светится вся кромка. */
-export const POSE_ARTICLE: Pose = { center: [0.83, 0.5], radius: 0.8, wobble: 0, turn: 0, arcStart: 0, arc: 1, dot: false, fade: false };
+/** Главный экран: жемчужина целиком, светлая дуга показывает прогресс до следующего этапа. */
+export const poseProgress = (progress: number): Pose => ({ center: [0.5, 0.5], radius: 0.83, wobble: 1, turn: 0, arcStart: 0, arc: Math.max(0, Math.min(1, progress)), fade: true });
+/** Экран тяги: та же жемчужина меньше, свет слева сверху: здесь кромка ничего не отсчитывает. */
+export const POSE_BREATH: Pose = { center: [0.5, 0.5], radius: 0.78, wobble: 1, turn: 1.2, arcStart: 0.74, arc: 0.4, fade: true };
+/** Обложка Bilim: жемчужина справа на карточке, свет сверху справа. */
+export const POSE_COVER: Pose = { center: [0.735, 0.5], radius: 0.76, wobble: 0, turn: 2.4, arcStart: 0.92, arc: 0.42, fade: false };
+/** Шапка статьи: та же жемчужина меньше; статья прочитана, поэтому светится вся кромка. */
+export const POSE_ARTICLE: Pose = { center: [0.83, 0.5], radius: 0.8, wobble: 0, turn: 4.1, arcStart: 0, arc: 1, fade: false };
 
 /** Проверяем WebGL2 один раз; пробный контекст сразу отпускаем. */
 export const WEBGL = (() => {
@@ -87,14 +81,13 @@ export const Form = memo(({ pose, still, paused = false, speed = 1, frame = FRAM
   const mount = useRef<Mount>(null);
   const uniforms = useMemo(
     () => ({
-      ...(theme === 'light' ? formLight() : formDark(ACCENT)),
+      ...formPalette(theme),
       u_center: pose.center,
       u_radius: pose.radius,
       u_wobble: pose.wobble,
       u_turn: pose.turn,
       u_arcStart: pose.arcStart,
       u_arc: pose.arc,
-      u_dot: pose.dot ? 1 : 0,
       u_fade: pose.fade ? 1 : 0,
     }),
     [theme, pose],
@@ -137,20 +130,17 @@ export const Form = memo(({ pose, still, paused = false, speed = 1, frame = FRAM
   );
 });
 
-/** Знак бренда, как в логотипе: ровный залитый круг цвета акцента. Стоит в центре нижней панели. */
+/** Знак бренда, как в логотипе: перламутровый круг цветами темы. Стоит в центре нижней панели. */
 export const Pebble = ({ size, className = '' }: { size: number; className?: string }) => (
-  <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden>
-    <circle cx="16" cy="16" r="14" fill="var(--c-accent)" />
-  </svg>
+  <span className={`flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size }} aria-hidden>
+    <span className="sheen block" style={{ width: size * 0.875, height: size * 0.875 }} />
+  </span>
 );
 
+/** Без WebGL: неподвижная жемчужина тех же цветов, тот же перелив средствами CSS. */
 const FormFallback = ({ className }: { className: string }) => (
   <div className={`form-fallback flex items-center justify-center ${className}`} style={FULL} aria-hidden>
-    <svg viewBox="0 0 32 32" preserveAspectRatio="xMidYMid meet" style={{ width: '84%', height: '84%' }}>
-      <path d={shapePath(16, 16, 14)} fill="var(--c-form)" />
-      <path d={shapePath(16, 16, 14, 0, 0.7, 0.5)} fill="none" stroke="var(--c-form-light)" strokeWidth="0.4" strokeLinecap="round" />
-      <circle cx={shapePoint(0.7, 16, 16, 14, 0.5)[0]} cy={shapePoint(0.7, 16, 16, 14, 0.5)[1]} r="0.45" fill="var(--c-form-light)" />
-    </svg>
+    <span className="sheen block aspect-square" style={{ height: '78%' }} />
   </div>
 );
 
@@ -203,8 +193,9 @@ export const Cover = ({ height, children, pose = POSE_COVER, frame, as: Tag = 'd
 );
 
 /** Число, которое тикает: блок постоянной ширины, чтобы соседний текст не дрожал. Цифры при этом обычные. */
-export const Tick = ({ children, width, className = '' }: { children: ReactNode; width: string; className?: string }) => (
-  <span data-ticking className={`inline-block text-center ${className}`} style={{ width }}>
+const ALIGN = { center: 'text-center', left: 'text-left', right: 'text-right' } as const;
+export const Tick = ({ children, width, className = '', align = 'center' }: { children: ReactNode; width: string; className?: string; align?: keyof typeof ALIGN }) => (
+  <span data-ticking className={`inline-block ${ALIGN[align]} ${className}`} style={{ width }}>
     {children}
   </span>
 );
@@ -341,7 +332,8 @@ export const HeadLink = ({ children, onClick }: { children: ReactNode; onClick?:
 /** Тонкая полоса прогресса: дорожка и заливка акцентом. */
 export const Bar = ({ value, className = '' }: { value: number; className?: string }) => (
   <div className={`h-2 overflow-hidden rounded-full bg-[var(--c-fill-strong)] ${className}`} aria-hidden>
-    <div className="h-full rounded-full bg-[var(--c-accent)]" style={{ width: `${Math.min(100, value * 100)}%` }} />
+    {/* Перелив привязан к дорожке: короткая полоса показывает его начало, а не весь, сжатый в отрезок. */}
+    <div className="accent-fill h-full rounded-full" style={{ width: `${Math.min(100, value * 100)}%`, backgroundSize: `${100 / Math.max(0.01, Math.min(1, value))}% 100%` }} />
   </div>
 );
 
@@ -353,7 +345,7 @@ export const PrimaryButton = ({ children, onClick, className = '', calm = false,
     onClick={onClick}
     disabled={disabled}
     data-calm={calm ? '1' : '0'}
-    className={`flex h-14 items-center justify-center gap-2 rounded-full px-6 text-[17px] font-bold transition-colors duration-700 ${disabled ? 'bg-[var(--c-fill-strong)] text-[var(--c-label)] opacity-60' : calm ? 'bg-[var(--c-fill)] text-[var(--c-label)]' : 'bg-[var(--c-accent)] text-[var(--c-on-accent)]'} ${className}`}
+    className={`flex h-14 items-center justify-center gap-2 rounded-full px-6 text-[17px] font-bold transition-colors duration-700 ${disabled ? 'bg-[var(--c-fill-strong)] text-[var(--c-label)] opacity-60' : calm ? 'bg-[var(--c-fill)] text-[var(--c-label)]' : 'accent-fill'} ${className}`}
   >
     {children}
   </button>
@@ -376,8 +368,8 @@ export const IconTile = ({ children, size = 44 }: { children: ReactNode; size?: 
 /** Переключатель-капсула с ролью switch. Выключенная дорожка видна на карточке не хуже 3:1. */
 /** Дорожка переключателя: только рисунок, нажимается вся строка (ToggleRow). */
 const SwitchTrack = ({ checked }: { checked: boolean }) => (
-  <span aria-hidden className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200 ${checked ? 'bg-[var(--c-accent)]' : 'bg-[var(--c-switch-off)]'}`}>
-    <span className={`absolute top-1 h-6 w-6 rounded-full bg-[var(--c-knob)] transition-[left] duration-200 ${checked ? 'left-[24px]' : 'left-1'}`} />
+  <span aria-hidden className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200 ${checked ? 'accent-fill' : 'bg-[var(--c-switch-off)]'}`}>
+    <span className={`absolute top-1 h-6 w-6 rounded-full transition-[left] duration-200 ${checked ? 'left-[24px] bg-[var(--c-on-accent)]' : 'left-1 bg-[var(--c-knob)]'}`} />
   </span>
 );
 
@@ -413,7 +405,7 @@ export const ToastView = ({ text, undo, aboveTabbar, onHold }: { text: string; u
     <CheckCircle size={22} weight="fill" color="var(--c-toast-action)" className="shrink-0" aria-hidden />
     <span className="min-w-0 flex-1 text-[17px] font-semibold leading-[22px]">{text}</span>
     {undo && (
-      <button onClick={undo.run} className="flex h-11 shrink-0 items-center rounded-full px-4 text-[17px] font-semibold text-[var(--c-toast-action)]">
+      <button onClick={undo.run} className="flex h-11 shrink-0 items-center rounded-full bg-[rgba(255,255,255,0.1)] px-4 text-[17px] font-semibold text-[var(--c-toast-action)]">
         {undo.label}
       </button>
     )}
@@ -448,7 +440,7 @@ export const AppTabbar = ({ active, onTab }: { active: Tab; onTab: (t: Tab) => v
       <div className="flex items-center">
         {item('home', House, L.home)}
         {item('health', Heartbeat, L.health)}
-        <button onClick={() => onTab('help')} className="flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[12px] font-bold text-[var(--c-accent)]">
+        <button onClick={() => onTab('help')} className="flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[12px] font-semibold text-[var(--c-help-label)]">
           <Pebble size={32} className="-my-[3px]" />
           <span className="max-w-full">{L.help}</span>
         </button>

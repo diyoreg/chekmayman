@@ -100,7 +100,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    // Тема: шапка, фон и нижняя панель Telegram красятся в цвет приложения и следят за themeChanged.
+    // Цвет приложения на документ, шапка и панели Telegram в цвет фона.
     tg?.ready?.();
     tg?.expand?.();
     initTheme();

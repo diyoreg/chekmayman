@@ -420,7 +420,8 @@ export const Help = () => {
           </div>
           <div data-on-mesh data-tick className="mt-1 text-[15px] font-medium" aria-hidden>
             {leftHead}
-            <Tick width="2.4em">{timer}</Tick>
+            {/* Блок постоянной ширины прижат к словам рядом: без двойного пробела. */}
+            <Tick width="2.1em" align={leftTail ? 'right' : 'left'}>{timer}</Tick>
             {leftTail}
           </div>
         </Orb>
@@ -479,7 +480,7 @@ export const StageIcon = ({ stage, state, size = 44 }: { stage: Stage; state: 'p
   // Впереди: контур; пройден: мягкая заливка; текущий: сплошной акцент. Различимо и без цвета.
   const cls =
     state === 'current'
-      ? 'bg-[var(--c-accent)] text-[var(--c-on-accent)]'
+      ? 'accent-fill'
       : state === 'passed'
         ? 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
         : 'bg-transparent text-[var(--c-label2)] ring-2 ring-inset ring-[var(--c-fill-strong)]';
@@ -611,7 +612,7 @@ export const Health = () => {
       <SectionHead action={<HeadLink onClick={() => go('stages')}>{t.health.all}</HeadLink>}>{t.health.upcoming}</SectionHead>
       <Card className="px-5 py-3">
         {/* Текущий этап первым и выделен: точка акцентом, полоса и сколько осталось. */}
-        <Step at={next.length ? 'first' : 'last'} dot={<span className="relative mt-[17px] h-3 w-3 rounded-full bg-[var(--c-accent)]" />}>
+        <Step at={next.length ? 'first' : 'last'} dot={<span className="accent-fill relative mt-[17px] h-3 w-3 rounded-full" />}>
           <span className="flex items-baseline justify-between gap-2">
             <span className="text-[28px] font-extrabold leading-8">{stageTitle(t, curStage)}</span>
             <span className="text-[15px] text-[var(--c-label2)]">{dateText(cur.end, lang, now)}</span>

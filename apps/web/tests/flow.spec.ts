@@ -523,3 +523,22 @@ test('«Поделиться результатом» открывает окн�
   expect(url).toContain('https://t.me/share/url?url=https://t.me/chek_test_bot');
   expect(url).toContain('без сигарет. Позади 8 из 24 этапов восстановления.');
 });
+
+// ---------- Цвет приложения ----------
+
+test('цвет приложения: выбор уходит в облако Telegram, с другого устройства подхватывается', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=profile');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'pearl');
+  await page.getByRole('radio', { name: 'Синий' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'blue');
+  await expect.poll(async () => (await cloud(page)).theme).toBe('blue');
+
+  // Другое устройство выбрало розовый: при следующем запуске цвет приходит из облака.
+  await page.evaluate(() => {
+    (window as any).__cloud.theme = 'pink';
+  });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'pink');
+});
