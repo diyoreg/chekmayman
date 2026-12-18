@@ -92,6 +92,15 @@ const message = (id: number, text: string, extra: object = {}) =>
       ...extra,
     },
   } as any);
+/** Сообщение в группе сообщества: чат группы, отправитель человек. */
+const groupMessage = (user: number, text: string) =>
+  bot.handleUpdate({
+    update_id: ++upd,
+    message: {
+      message_id: ++msgId, date: 0, text, chat: { id: -100500, type: 'supergroup', title: 'Chekmaymiz!' }, from: from(user),
+      ...(text.startsWith('/') ? { entities: [{ type: 'bot_command', offset: 0, length: text.split(' ')[0].length }] } : {}),
+    },
+  } as any);
 const press = (id: number, data: string) =>
   bot.handleUpdate({
     update_id: ++upd,
@@ -274,6 +283,21 @@ describe('команды и сообщения', () => {
     expect(sent(42).at(-1)!.payload.text).toBe('Новая версия');
     expect(sent(43).at(-1)!.payload.text).toBe('Новая версия');
     expect(sent(ADMIN).at(-1)!.payload.text).toBe('Рассылка закончена: доставлено 2, не доставлено 0');
+  });
+
+  it('в группе сообщества бот молчит: ни команд (даже от админа), ни ответов, удаление из группы не блокировка', async () => {
+    await onboard(ADMIN, new Date());
+    for (const text of ['/stats', '/start', '/id', '/maintenance on', 'Всем привет']) await groupMessage(ADMIN, text);
+    expect(calls.filter((c) => c.method.startsWith('send') || c.method === 'copyMessage')).toHaveLength(0);
+    await bot.handleUpdate({
+      update_id: ++upd,
+      my_chat_member: {
+        chat: { id: -100500, type: 'supergroup', title: 'Chekmaymiz!' }, from: from(ADMIN), date: 0,
+        old_chat_member: { status: 'administrator', user: botInfo }, new_chat_member: { status: 'kicked', user: botInfo, until_date: 0 },
+      },
+    } as any);
+    expect((await db.query('select blocked_at from users where id = $1', [ADMIN])).rows[0].blocked_at).toBeNull();
+    expect((await login(42)).maintenance).toBeUndefined();
   });
 
   it('сообщение боту: в ответ контакт для связи, админу ничего не уходит и ничего не хранится', async () => {

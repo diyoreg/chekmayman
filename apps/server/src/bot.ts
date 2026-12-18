@@ -49,6 +49,12 @@ const smokeFreeDays = async (db: Db, uid: number, now: Date) => {
  */
 export const createBot = ({ token, webAppUrl, db, admins = [], support = null, config, now = () => new Date() }: Deps) => {
   const bot = new Bot(token, config);
+  // В группах (чат сообщества) бот админ, но ничего не делает: команды, ответы и отметки только в личке.
+  // Иначе /stats в группе показал бы статистику всем, а удаление бота из группы сочлось бы блокировкой.
+  bot.use(async (ctx, next) => {
+    if (ctx.chat && ctx.chat.type !== 'private') return;
+    await next();
+  });
   const isAdmin = (ctx: Context) => !!ctx.from && admins.includes(ctx.from.id);
 
   /** Язык человека: из профиля, иначе из Telegram. */
@@ -211,7 +217,9 @@ export const registerBot = async (bot: Bot, publicUrl: string, secret: string, a
   await bot.api.setChatMenuButton({
     menu_button: { type: 'web_app', text: 'Chekmayman!', web_app: { url: `${publicUrl}/` } },
   });
-  await bot.api.setMyCommands([{ command: 'start', description: 'Chekmayman!' }]);
+  // Меню команд только в личных чатах: в группе сообщества оно не нужно.
+  await bot.api.deleteMyCommands();
+  await bot.api.setMyCommands([{ command: 'start', description: 'Chekmayman!' }], { scope: { type: 'all_private_chats' } });
   for (const admin of admins) {
     await bot.api
       .setMyCommands(
