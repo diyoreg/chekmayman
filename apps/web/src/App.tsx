@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
-import { Article, Calc, Community, Health, Help, Home, Learn, Stages } from './screens';
+import { Calc, Health, Help, Home, Stages } from './screens';
+import { Article, Learn } from './learn';
+import { Community } from './community';
 import { Onboarding } from './onboarding';
 import { Privacy, Profile, ProfileEdit } from './profile';
 import { Lapse, LapseDone, Reasons, Restart } from './lapse';
@@ -20,7 +22,8 @@ const SCREENS: Record<ScreenId, { view: () => JSX.Element; tab?: Tab; parent?: S
   stages: { view: Stages, tab: 'health', parent: 'health' },
   community: { view: Community, tab: 'community' },
   learn: { view: Learn, tab: 'learn' },
-  article: { view: Article, tab: 'learn', parent: 'learn' },
+  // Статья открывается из Bilim и после срыва: «Назад» возвращает туда, откуда пришли.
+  article: { view: Article, tab: 'learn', parent: 'previous' },
   profile: { view: Profile, parent: 'home' },
   'profile-edit': { view: ProfileEdit, parent: 'profile' },
   privacy: { view: Privacy, parent: 'profile' },

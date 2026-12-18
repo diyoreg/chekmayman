@@ -1,27 +1,17 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import {
   ArrowClockwise,
-  ArrowRight,
-  Books,
   CaretRight,
-  ChatsCircle,
   CheckCircle,
-  CigaretteSlash,
-  ClockCounterClockwise,
   ShareFat,
-  FirstAidKit,
-  MoonStars,
-  Scales,
   GearSix,
-  UserPlus,
   Wind,
 } from '@phosphor-icons/react';
 import { STAGES, calendarDays, currentStage, dateText, dayMonthText, daysOf, durationText, elapsed, fmt, fmtShort, isLongStage, perYear, smokeFree, stageKey, stageProgress, streakTotals, timeText, whileSmoking, type Stage, type StageView } from '@chekmayman/core';
-import { RECORDS } from './data';
 import { useLang, useT, type Dict } from './i18n';
-import { getApp, recordCraving, saveHabit, showToast, useApp, useNow } from './store';
+import { getApp, recordCraving, saveHabit, shareBot, showToast, useApp, useNow } from './store';
 import { LINE_ICONS, STAGE_ICONS } from './stageIcons';
-import { Bar, Card, Cover, HeadLink, IconTile, LargeTitle, LightButton, Orb, POSE_BREATH, poseProgress, PrimaryButton, Screen, SectionHead, STATIC, Tick, ToggleRow, BottomBar } from './ui';
+import { Bar, Card, HeadLink, IconTile, LargeTitle, LightButton, Orb, POSE_BREATH, poseProgress, PrimaryButton, Screen, SectionHead, STATIC, Step, Tick, BottomBar } from './ui';
 
 const NB = '\u00A0';
 const go = (screen: string) => window.dispatchEvent(new CustomEvent('go', { detail: screen }));
@@ -455,25 +445,6 @@ export const Help = () => {
 // ---------- Sogʻliq ----------
 
 /** Строка таймлайна. Рельс идёт одной линией через все строки: у первой от точки вниз, у последней до точки. */
-const Step = ({ at, dot, children }: { at: 'first' | 'middle' | 'last'; dot: React.ReactNode; children: React.ReactNode }) => (
-  <div className="flex gap-4">
-    <span className="relative flex w-3 shrink-0 justify-center" aria-hidden>
-      <span className={`absolute w-0.5 bg-[var(--c-fill-strong)] ${at === 'first' ? 'bottom-0 top-[22px]' : at === 'last' ? 'top-0 h-[22px]' : 'inset-y-0'}`} />
-      {dot}
-    </span>
-    <span className={`min-w-0 flex-1 pt-2 ${at === 'last' ? 'pb-2' : 'pb-5'}`}>{children}</span>
-  </div>
-);
-
-/** Поделиться результатом: окно выбора чата Telegram со ссылкой на бота. */
-const shareStages = (text: string) => {
-  const bot = getApp().botUsername;
-  const link = bot ? `https://t.me/${bot}` : location.origin;
-  const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
-  if (tg()?.openTelegramLink) tg().openTelegramLink(url);
-  else window.open(url, '_blank');
-};
-
 /** Значок этапа на круглой подложке: пройден (акцент), текущий (заливка акцентом), впереди (приглушён). */
 export const StageIcon = ({ stage, state, size = 44 }: { stage: Stage; state: 'passed' | 'current' | 'upcoming'; size?: number }) => {
   const Icon = STAGE_ICONS[stageKey(stage)] ?? CheckCircle;
@@ -601,7 +572,7 @@ export const Health = () => {
           </div>
           {/* Делиться пока нечем, пока не пройден первый этап. */}
           {cur.passed > 0 && (
-            <button onClick={() => shareStages(t.health.shareText(daysOf(now.getTime() - quitAt.getTime()), cur.passed, STAGES.length))} aria-label={t.health.share} className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--c-fill)]">
+            <button onClick={() => shareBot(t.health.shareText(daysOf(now.getTime() - quitAt.getTime()), cur.passed, STAGES.length))} aria-label={t.health.share} className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--c-fill)]">
               <ShareFat size={22} weight="bold" aria-hidden />
             </button>
           )}
@@ -703,138 +674,4 @@ export const Stages = () => {
       {group(true, t.stages.long, longNote)}
     </Screen>
   );
-};
-
-// ---------- Jamoa ----------
-
-export const Community = () => {
-  const { t, el } = useModel(60_000);
-  const [show, setShow] = useState(params.get('show') === '1');
-  return (
-    <Screen title={t.community.title}>
-      <LargeTitle>{t.community.title}</LargeTitle>
-      <Card className="px-5 pb-2 pt-5">
-        <div className="flex items-center gap-3">
-          <IconTile size={52}>
-            <ChatsCircle size={28} weight="fill" aria-hidden />
-          </IconTile>
-          <div className="min-w-0">
-            <div className="text-[20px] font-bold leading-6">{t.community.chatName}</div>
-            <div className="mt-0.5 text-[15px] leading-5 text-[var(--c-label2)]">{t.community.chatSub}</div>
-          </div>
-        </div>
-        <PrimaryButton className="mt-5 w-full">{t.community.join}</PrimaryButton>
-        <button className="mx-auto mt-1 block h-11 rounded-full px-4 text-[15px] font-semibold text-[var(--c-accent)]">{t.community.rules}</button>
-      </Card>
-
-      <SectionHead>{t.community.records}</SectionHead>
-      <Card className="px-2 py-2">
-        <ol>
-          {RECORDS.map((r) => (
-            <li key={r.rank} className="flex min-h-[52px] items-center gap-3 px-3">
-              <span className="w-7 text-center text-[17px] font-bold text-[var(--c-label2)]">{r.rank}</span>
-              <span className="min-w-0 flex-1 text-[17px] font-medium">{r.name}</span>
-              <span className="text-[17px] font-bold">{`${r.days} ${t.community.daysCol}`}</span>
-            </li>
-          ))}
-        </ol>
-        <div className="mx-3 my-1 h-0.5 bg-[var(--c-bg)]" aria-hidden />
-        {/* Своя строка: пока показ выключен, места в рейтинге нет и строка приглушена. */}
-        <div data-you={show ? 'shown' : 'hidden'} className={`flex min-h-[52px] items-center gap-3 rounded-[18px] px-3 ${show ? 'bg-[var(--c-accent-soft)]' : 'text-[var(--c-label2)]'}`}>
-          <span className="w-7 text-center text-[17px] font-bold">{show ? 37 : '—'}</span>
-          <span className={`min-w-0 flex-1 text-[17px] ${show ? 'font-bold' : 'font-medium'}`}>{t.community.you}</span>
-          <span className={`text-[17px] font-bold ${show ? 'text-[var(--c-accent)]' : ''}`}>{`${el.days} ${t.community.daysCol}`}</span>
-        </div>
-      </Card>
-
-      <Card className="mt-3 py-1">
-        <ToggleRow first title={t.community.show} note={t.community.showNote} checked={show} onChange={() => setShow(!show)} />
-      </Card>
-
-      <button className="mx-4 mt-3 flex h-16 w-[calc(100%-32px)] items-center gap-3 rounded-[24px] bg-[var(--c-card)] px-5 text-left active:bg-[var(--c-card-2)]">
-        <UserPlus size={24} weight="fill" aria-hidden />
-        <span className="flex-1 text-[17px] font-semibold">{t.community.invite}</span>
-        <CaretRight size={18} weight="bold" color="var(--c-label2)" aria-hidden />
-      </button>
-    </Screen>
-  );
-};
-
-// ---------- Bilim ----------
-
-const TopicRow = ({ title, icon, min, read = false, first = false, onClick }: { title: string; icon: React.ReactNode; min: number; read?: boolean; first?: boolean; onClick?: () => void }) => {
-  const t = useT();
-  return (
-  <button onClick={onClick} className="block w-full px-5 text-left">
-    <span className={`flex min-h-[72px] items-center gap-4 ${first ? '' : 'border-t-2 border-[var(--c-bg)]'}`}>
-      <IconTile>{icon}</IconTile>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[17px] font-semibold leading-[22px]">{title}</span>
-        <span className="mt-0.5 block text-[15px] leading-5 text-[var(--c-label2)]">{t.learn.minutes(min)}</span>
-      </span>
-      {read ? <CheckCircle size={24} weight="fill" color="var(--c-accent)" aria-hidden /> : <CaretRight size={18} weight="bold" color="var(--c-label2)" aria-hidden />}
-    </span>
-  </button>
-  );
-};
-
-export const Learn = () => {
-  const t = useT();
-  return (
-  <Screen title={t.learn.title}>
-    <LargeTitle>{t.learn.title}</LargeTitle>
-    {/* Обложка: галька бренда справа, слева на карточке надстрочник, заголовок и время чтения. */}
-    <button className="mx-4 block w-[calc(100%-32px)] rounded-[24px] text-left">
-      <Cover height={196} as="span">
-        <span className="block max-w-[52%]">
-          <span data-on-mesh className="block text-[15px] font-semibold text-[var(--c-label2)]">{t.learn.main}</span>
-          <span data-on-mesh className="mt-1 block text-[28px] font-extrabold leading-8 tracking-[-0.01em]">{t.learn.craving}</span>
-          <span data-on-mesh className="mt-2 block text-[15px] text-[var(--c-label2)]">{t.learn.minutes(3)}</span>
-        </span>
-      </Cover>
-    </button>
-    <SectionHead>{t.learn.topics}</SectionHead>
-    <Card className="py-1">
-      <TopicRow first title={t.learn.trap} icon={<CigaretteSlash size={22} weight="fill" aria-hidden />} min={4} read onClick={() => go('article')} />
-      <TopicRow title={t.learn.harm} icon={<FirstAidKit size={22} weight="fill" aria-hidden />} min={6} />
-      <TopicRow title={t.learn.law} icon={<Scales size={22} weight="fill" aria-hidden />} min={5} />
-      <TopicRow title={t.learn.islam} icon={<MoonStars size={22} weight="fill" aria-hidden />} min={4} />
-      <TopicRow title={t.learn.history} icon={<ClockCounterClockwise size={22} weight="fill" aria-hidden />} min={7} />
-      <TopicRow title={t.learn.sources} icon={<Books size={22} weight="fill" aria-hidden />} min={2} />
-    </Card>
-  </Screen>
-);
-};
-
-// ---------- Статья ----------
-
-export const Article = () => {
-  const t = useT();
-  return (
-  <Screen title={t.learn.title}>
-    {/* Статья для чтения: без обложки, галька уже есть в Bilim. */}
-    <p className="mx-5 mt-2 text-[15px] font-medium text-[var(--c-label2)]">{`${t.learn.title}, ${t.learn.minutes(4)}`}</p>
-    <h1 className="mx-5 mt-2 text-[40px] font-extrabold leading-[44px] tracking-[-0.02em] short:text-[34px] short:leading-[38px]">{t.article.h}</h1>
-    <p className="mx-5 mt-4 text-[20px] font-medium leading-[28px]">{t.article.lead}</p>
-    <ol className="mx-5 mt-7 space-y-5">
-      {t.article.points.map((p, i) => (
-        <li key={p} className="flex gap-3">
-          <span className="w-6 shrink-0 text-[20px] font-extrabold leading-[26px] text-[var(--c-accent)]">{i + 1}</span>
-          <span className="text-[17px] leading-[26px]">{p}</span>
-        </li>
-      ))}
-    </ol>
-    <p className="mx-5 mt-8 text-[13px] leading-[18px] text-[var(--c-label2)]">{t.article.sources}</p>
-    <button className="mx-4 mt-6 flex w-[calc(100%-32px)] items-center gap-4 rounded-[24px] bg-[var(--c-card)] p-5 text-left active:bg-[var(--c-card-2)]">
-      <IconTile>
-        <Wind size={22} weight="fill" aria-hidden />
-      </IconTile>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] text-[var(--c-label2)]">{t.article.next}</span>
-        <span className="block text-[17px] font-bold">{t.learn.craving}</span>
-      </span>
-      <ArrowRight size={20} weight="bold" color="var(--c-accent)" aria-hidden />
-    </button>
-  </Screen>
-);
 };

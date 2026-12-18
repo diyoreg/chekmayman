@@ -140,6 +140,13 @@ button:active {
   outline: 2px solid var(--c-accent);
   outline-offset: 2px;
 }
+/* Строка внутри карточки: не сжимается при нажатии (подсветки хватает), рамка фокуса внутри, карточка её срезает. */
+button[data-row]:active {
+  transform: none;
+}
+button[data-row]:focus-visible {
+  outline-offset: -2px;
+}
 
 /* ---------- Живая форма ---------- */
 

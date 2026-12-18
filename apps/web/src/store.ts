@@ -4,6 +4,7 @@ import { HABIT, NOW, PLANNED_AT, QUIT_AT, demoStreaks } from './data';
 import { setLang } from './i18n';
 import { MAX_REASONS, REASONS_KEY, REASON_LEN, addCraving, cloudStore, cravingKey, parseCravings, parseReasons, removeCraving } from './cloud';
 import { THEME_FORCED, isTheme, setTheme, type Theme } from './theme';
+import { ARTICLE_IDS, isArticleId, type ArticleId } from './articles';
 
 /*
  * Состояние приложения. Два режима:
@@ -29,9 +30,14 @@ export type State = {
   reasons: string[];
   chatUrl: string | null;
   botUsername: string | null;
+  /** Username для связи (без @), если задан на сервере. */
+  support: string | null;
   notify: Notify;
   /** Срыв, только что записанный в этой сессии: для экрана после срыва и отмены по ошибке. */
   lapse: { kind: LapseKind } | null;
+  /** Открытая статья Bilim и прочитанные (до конца) статьи; прочитанные лежат в облаке Telegram. */
+  article: ArticleId;
+  read: ArticleId[];
 };
 
 const params = new URLSearchParams(location.search);
@@ -42,7 +48,13 @@ export const MODE: State['mode'] = initData && params.get('demo') !== '1' ? 'liv
 // Демо: ?paused=1 снова курит, ?history=1 с прошлыми срывами, ?kind=relapse для экрана после срыва.
 const demoPaused = params.get('paused') === '1';
 const NOTIFY_DEFAULT: Notify = { notifyStages: true, checkinAt: null };
-const base = { streaks: NO_STREAKS, cravings: 0, reasons: [], chatUrl: null, botUsername: null, notify: NOTIFY_DEFAULT, lapse: null };
+const demoArticle = params.get('article');
+const base = { streaks: NO_STREAKS, cravings: 0, reasons: [], chatUrl: null, botUsername: null, support: null, notify: NOTIFY_DEFAULT, lapse: null, article: 'trap' as ArticleId, read: [] as ArticleId[] };
+
+/** Прочитанные статьи: id через запятую, неизвестные отбрасываются. */
+function parseRead(v: string | undefined | null): ArticleId[] {
+  return ARTICLE_IDS.filter((id) => (v ?? '').split(',').includes(id));
+}
 
 /** Часовой пояс устройства: по нему бот поздравляет днём и спрашивает вечером вовремя. */
 export const deviceTz = () => {
@@ -60,11 +72,16 @@ let state: State =
         quitAt: demoPaused ? null : params.get('planned') === '1' ? PLANNED_AT : params.get('fresh') === '1' ? new Date(NOW.getTime() - 180_000) : QUIT_AT,
         streaks: demoPaused || params.get('history') === '1' ? demoStreaks : NO_STREAKS,
         cravings: Number(params.get('cravings') ?? 0),
-        chatUrl: 'https://t.me/',
+        // ?chat=0: чата сообщества ещё нет.
+        chatUrl: params.get('chat') === '0' ? null : 'https://t.me/',
         botUsername: 'chekmaymanbot',
+        support: 'chekmayman_help',
         // ?checkin=1: вечерний вопрос включён (снимки профиля).
         notify: { notifyStages: true, checkinAt: params.get('checkin') === '1' ? '21:00' : null },
         lapse: { kind: params.get('kind') === 'relapse' ? 'relapse' : 'slip' },
+        // ?article=harm: какая статья открыта; ?read=trap,harm: прочитанные (по умолчанию «одна сигарета»).
+        article: isArticleId(demoArticle) ? demoArticle : 'trap',
+        read: parseRead(params.get('read') ?? 'trap'),
       }
     : { ...base, phase: 'loading', mode: 'live', habit: null, quitAt: null };
 const subs = new Set<() => void>();
@@ -116,7 +133,7 @@ const apply = (me: MeDTO) => {
 const auth = async () => {
   const me: AuthDTO & { diag?: boolean } = await request('POST', '/auth', { initData }, false);
   token = me.token;
-  set({ chatUrl: me.chatUrl ?? null, botUsername: me.botUsername ?? null });
+  set({ chatUrl: me.chatUrl ?? null, botUsername: me.botUsername ?? null, support: me.support ?? null });
   if (me.diag) setTimeout(sendDiag, 4000);
   return me;
 };
@@ -218,14 +235,19 @@ export const undoLapse = async () => {
 const cloud = cloudStore(MODE === 'demo');
 
 const THEME_KEY = 'theme';
-const ours = (k: string) => k === REASONS_KEY || k === THEME_KEY || k.startsWith('cr_');
+const READ_KEY = 'read';
+const ours = (k: string) => k === REASONS_KEY || k === THEME_KEY || k === READ_KEY || k.startsWith('cr_');
 
 /** Причины, счёт тяги и цвет приложения подгружаются после входа и экран не держат: без них всё работает. */
 const loadCloud = async () => {
   try {
     const keys = await cloud.keys();
     const v = await cloud.get(keys.filter(ours));
-    set({ reasons: parseReasons(v[REASONS_KEY]), cravings: parseCravings(Object.entries(v).filter(([k]) => k.startsWith('cr_')).map(([, x]) => x)).length });
+    set({
+      reasons: parseReasons(v[REASONS_KEY]),
+      cravings: parseCravings(Object.entries(v).filter(([k]) => k.startsWith('cr_')).map(([, x]) => x)).length,
+      read: parseRead(v[READ_KEY]),
+    });
     // Цвет, выбранный на другом устройстве.
     if (!THEME_FORCED && isTheme(v[THEME_KEY])) setTheme(v[THEME_KEY]);
   } catch {
@@ -260,6 +282,44 @@ export const saveReasons = async (list: string[]) => {
   const reasons = list.map((r) => r.trim().slice(0, REASON_LEN)).filter(Boolean).slice(0, MAX_REASONS);
   await cloud.set(REASONS_KEY, JSON.stringify(reasons));
   set({ reasons });
+};
+
+// ---------- Bilim ----------
+
+/** Открыть статью: экран статьи показывает ту, что в состоянии. */
+export const openArticle = (id: ArticleId) => {
+  set({ article: id });
+  window.dispatchEvent(new CustomEvent('go', { detail: 'article' }));
+};
+
+/** Статья дочитана до конца: отметка в облаке Telegram, в списке Bilim появится галочка. */
+export const markRead = (id: ArticleId) => {
+  if (state.read.includes(id)) return;
+  const read = ARTICLE_IDS.filter((x) => x === id || state.read.includes(x));
+  set({ read });
+  cloud.set(READ_KEY, read.join(',')).catch(() => {
+    // Облако недоступно: отметка живёт до закрытия.
+  });
+};
+
+/** Поделиться: окно выбора чата Telegram со ссылкой на бота и текстом. */
+export const shareBot = (text: string) => {
+  const link = state.botUsername ? `https://t.me/${state.botUsername}` : location.origin;
+  const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+  if (tg()?.openTelegramLink) tg().openTelegramLink(url);
+  else window.open(url, '_blank');
+};
+
+/** Внешняя ссылка (источники статей): во встроенном браузере Telegram, вне Telegram в новой вкладке. */
+export const openExternal = (url: string) => {
+  if (tg()?.openLink) tg().openLink(url);
+  else window.open(url, '_blank', 'noopener');
+};
+
+/** Ссылка t.me (чат сообщества): внутри Telegram, без браузера. */
+export const openTelegram = (url: string) => {
+  if (tg()?.openTelegramLink) tg().openTelegramLink(url);
+  else window.open(url, '_blank', 'noopener');
 };
 
 /** Цвет приложения: сразу на экран и на это устройство, в облако для других устройств. */
@@ -305,7 +365,7 @@ export const deleteAll = async () => {
   } catch {
     // Облако недоступно: на сервере данных уже нет, записи в облаке Telegram удалятся при следующем удалении.
   }
-  set({ phase: 'onboarding', habit: null, quitAt: null, streaks: NO_STREAKS, cravings: 0, reasons: [], lapse: null });
+  set({ phase: 'onboarding', habit: null, quitAt: null, streaks: NO_STREAKS, cravings: 0, reasons: [], read: [], lapse: null });
 };
 
 // ---------- Диагностика (только тестовая среда) ----------

@@ -39,10 +39,8 @@ export type Pose = { center: [number, number]; radius: number; wobble: number; t
 export const poseProgress = (progress: number): Pose => ({ center: [0.5, 0.5], radius: 0.83, wobble: 1, turn: 0, arcStart: 0, arc: Math.max(0, Math.min(1, progress)), fade: true });
 /** Экран тяги: та же жемчужина меньше, свет слева сверху: здесь кромка ничего не отсчитывает. */
 export const POSE_BREATH: Pose = { center: [0.5, 0.5], radius: 0.78, wobble: 1, turn: 1.2, arcStart: 0.74, arc: 0.4, fade: true };
-/** Обложка Bilim: жемчужина справа на карточке, свет сверху справа. */
-export const POSE_COVER: Pose = { center: [0.735, 0.5], radius: 0.76, wobble: 0, turn: 2.4, arcStart: 0.92, arc: 0.42, fade: false };
-/** Шапка статьи: та же жемчужина меньше; статья прочитана, поэтому светится вся кромка. */
-export const POSE_ARTICLE: Pose = { center: [0.83, 0.5], radius: 0.8, wobble: 0, turn: 4.1, arcStart: 0, arc: 1, fade: false };
+/** Обложка Bilim: жемчужина у правого нижнего угла, треть срезана краем карточки, свет сверху слева. */
+export const POSE_COVER: Pose = { center: [0.88, 0.6], radius: 1.05, wobble: 0, turn: 2.4, arcStart: 0.86, arc: 0.36, fade: false };
 
 /** Проверяем WebGL2 один раз; пробный контекст сразу отпускаем. */
 export const WEBGL = (() => {
@@ -311,6 +309,11 @@ export const LargeTitle = ({ children }: { children: ReactNode }) => (
   <h1 className="px-5 pb-5 pt-2 text-[40px] font-extrabold leading-[44px] tracking-[-0.02em]">{children}</h1>
 );
 
+/** Заголовок вложенного экрана (статья, политика, правка профиля): один размер везде. */
+export const DetailTitle = ({ children }: { children: ReactNode }) => (
+  <h1 className="mx-5 mt-2 text-balance text-[34px] font-extrabold leading-[40px] tracking-[-0.02em] [hyphens:auto] short:text-[30px] short:leading-9">{children}</h1>
+);
+
 export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
   <div className={`mx-4 rounded-[24px] bg-[var(--c-card)] ${className}`}>{children}</div>
 );
@@ -358,11 +361,32 @@ export const LightButton = ({ children, onClick, className = '' }: Btn) => (
   </button>
 );
 
-/** Круглая иконка раздела на тонированной подложке. */
-export const IconTile = ({ children, size = 44 }: { children: ReactNode; size?: number }) => (
-  <span className="flex shrink-0 items-center justify-center rounded-full bg-[var(--c-fill)] text-[var(--c-label)]" style={{ width: size, height: size }}>
+/** Номер пункта: один вид для пунктов статьи и правил чата. */
+export const Num = ({ n, leading = 'leading-[26px]' }: { n: number; leading?: string }) => (
+  <span className={`w-5 shrink-0 text-[17px] font-bold text-[var(--c-accent)] ${leading}`} aria-hidden>
+    {n}
+  </span>
+);
+
+/** Круглая иконка раздела на тонированной подложке. done: пройдено (прочитано), мягкий акцент, как у этапов. */
+export const IconTile = ({ children, size = 44, done = false }: { children: ReactNode; size?: number; done?: boolean }) => (
+  <span className={`flex shrink-0 items-center justify-center rounded-full ${done ? 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]' : 'bg-[var(--c-fill)] text-[var(--c-label)]'}`} style={{ width: size, height: size }}>
     {children}
   </span>
+);
+
+/**
+ * Шаг шкалы времени: точка и линия до соседних шагов без разрывов. Этапы в «Здоровье», события в статье.
+ * Точку передаёт вызывающий: её отступ сверху ставит центр точки на первую строку.
+ */
+export const Step = ({ at, dot, children }: { at: 'first' | 'middle' | 'last' | 'only'; dot: ReactNode; children: ReactNode }) => (
+  <div className="flex gap-4">
+    <span className="relative flex w-3 shrink-0 justify-center" aria-hidden>
+      {at !== 'only' && <span className={`absolute w-0.5 bg-[var(--c-fill-strong)] ${at === 'first' ? 'bottom-0 top-[22px]' : at === 'last' ? 'top-0 h-[22px]' : 'inset-y-0'}`} />}
+      {dot}
+    </span>
+    <span className={`min-w-0 flex-1 pt-2 ${at === 'last' || at === 'only' ? 'pb-2' : 'pb-5'}`}>{children}</span>
+  </div>
 );
 
 /** Переключатель-капсула с ролью switch. Выключенная дорожка видна на карточке не хуже 3:1. */
@@ -377,7 +401,7 @@ const SwitchTrack = ({ checked }: { checked: boolean }) => (
 export const ToggleRow = ({ title, note, checked, onChange, first }: { title: string; note: string; checked: boolean; onChange: () => void; first?: boolean }) => {
   const id = useId();
   return (
-    <button role="switch" aria-checked={checked} aria-labelledby={`${id}t`} aria-describedby={`${id}n`} onClick={onChange} className="block w-full px-5 text-left active:bg-[var(--c-card-2)]">
+    <button data-row role="switch" aria-checked={checked} aria-labelledby={`${id}t`} aria-describedby={`${id}n`} onClick={onChange} className="block w-full px-5 text-left active:bg-[var(--c-card-2)]">
       <span className={`flex min-h-[56px] items-center gap-3 py-3 ${first ? '' : 'border-t-2 border-[var(--c-bg)]'}`}>
         <span className="min-w-0 flex-1">
           <span id={`${id}t`} className="block text-[17px] font-semibold leading-[23px]">{title}</span>

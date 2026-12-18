@@ -248,9 +248,11 @@ describe('API', () => {
   });
 
   it('при входе приходит имя бота для ссылок «поделиться»', async () => {
-    const withBot = createApp({ staticRoot: '.', api: createApi({ db, botToken: TOKEN, botUsername: () => 'chek_bot' }) });
+    const withBot = createApp({ staticRoot: '.', api: createApi({ db, botToken: TOKEN, botUsername: () => 'chek_bot', support: 'chek_help' }) });
     const res = await withBot.request('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: initData() }) });
-    expect(((await res.json()) as any).botUsername).toBe('chek_bot');
+    const me = (await res.json()) as any;
+    expect(me.botUsername).toBe('chek_bot');
+    expect(me.support).toBe('chek_help');
   });
 
   it('ссылка на чат сообщества приходит при входе, если задана', async () => {

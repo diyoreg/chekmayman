@@ -1,9 +1,10 @@
 import { STAGE_TEXT, amount, dayMonthText, fmt, timeText, unitWord } from '@chekmayman/core';
+import { ARTICLES_UZ } from './articles-uz';
 
 /*
  * Мастер-текст: узбекская латиница 1995. ʻ (U+02BB) в oʻ и gʻ, ʼ (U+02BC) для тутуқ белгиси.
  * Узбекская кириллица получается из него транслитерацией (cyr.ts), русский переведён вручную (ru.ts).
- * Тексты, помеченные «черновик», проходят вычитку на этапе 4.
+ * Русский вычитывает Диёр, узбекский носители, которых он привлекает: правки приходят от него.
  */
 const L = 'uz' as const;
 
@@ -37,7 +38,7 @@ export const uz = {
   },
   stage: {
     title: (n: number, unit: 'soat' | 'kun' | 'hafta' | 'oy' | 'yil') => amount(n, unit, L),
-    // Черновик: описания этапов для всех 24 точек. Медицинские формулировки сверить на этапе 4.
+    // Описания этапов: core/stage-texts.ts, сверены с ВОЗ и CDC.
     text: STAGE_TEXT.uz,
   },
   home: {
@@ -162,13 +163,18 @@ export const uz = {
   privacy: {
     title: 'Maxfiylik siyosati',
     sections: [
-      { h: 'Saqlaymiz', t: 'Telegram ID, tanlangan til, vaqt mintaqasi, bildirishnoma sozlamalari, tashlagan sana, chekib qoʻygan kunlar sanasi va chekish haqidagi raqamlar: kuniga nechta, quti narxi, qutidagi soni, chekkan yillar.' },
-      { h: 'Saqlamaymiz', t: 'Ism, telefon raqami va rasm.' },
-      { h: 'Qayerda', t: 'Yevropa Ittifoqidagi serverda (Niderlandiya). Hech kimga berilmaydi.' },
-      { h: 'Telegram bulutida', t: 'Tashlash sabablaringiz, chekish istagini yenggan paytlaringiz va ilova rangi Telegram bulutida saqlanadi, bizning serverga tushmaydi.' },
-      { h: 'Botga yozganda', t: 'Bot xabarlaringizni saqlamaydi va hech kimga yubormaydi. Savol boʻlsa, bot javobida koʻrsatilgan Telegram manziliga yozing.' },
-      { h: 'Qanday oʻchirish', t: 'Profilda «Barcha maʼlumotlarimni oʻchirish» tugmasini bosing: serverdagi va Telegram bulutidagi hamma narsa darhol oʻchadi.' },
+      { h: 'Nima uchun', t: 'Chekmagan kunlar, tejalgan pul va bosqichlarni hisoblash, bot orqali tabrik va kechki savol yuborish uchun.' },
+      { h: 'Saqlaymiz', t: 'Telegram ID, tanlangan til, vaqt mintaqasi, bildirishnoma sozlamalari, chekishni tashlagan sanangiz, chekib qoʻygan kunlaringiz va chekish haqidagi raqamlar: kuniga nechta, quti narxi, qutidagi sigaretlar soni, chekkan yillar. Shuningdek, xizmat qaydlari: berilgan roziliklar va qaysi tabriklar yuborilgani.' },
+      { h: 'Saqlamaymiz', t: 'Ismingiz, telefon raqamingiz va rasmingiz.' },
+      { h: 'Qayerda', t: 'Yevropa Ittifoqidagi serverda (Niderlandiya). Maʼlumotlar hech kimga uzatilmaydi.' },
+      { h: 'Telegram bulutida', t: 'Tashlash sabablaringiz, chekish istagini yenggan paytlaringiz, oʻqigan maqolalaringiz va ilova rangi Telegram bulutida saqlanadi, serverimizga tushmaydi.' },
+      { h: 'Botga yozganda', t: 'Bot xabarlaringizni saqlamaydi va hech kimga uzatmaydi. Savolingiz boʻlsa, bot javobida koʻrsatilgan Telegram manziliga yozing.' },
+      { h: 'Qancha vaqt saqlaymiz', t: 'Oʻzingiz oʻchirmaguningizcha.' },
+      { h: 'Qanday oʻchiriladi', t: 'Profilda «Barcha maʼlumotlarimni oʻchirish» tugmasini bosing: serverdagi va Telegram bulutidagi hammasi darhol oʻchiriladi.' },
     ],
+    contactH: 'Aloqa',
+    contact: 'Maʼlumotlaringiz boʻyicha savolingiz boʻlsa, Telegram orqali yozing:',
+    updated: '2026-yil 18-dekabrda yangilandi',
   },
   help: {
     title: 'Chekkim kelyapti',
@@ -238,43 +244,33 @@ export const uz = {
   },
   community: {
     title: 'Jamoa',
-    chatName: 'Chekmayman jamoasi',
-    chatSub: '3 214 aʼzo, bugun 46 ta xabar',
+    chatName: 'Chekmaymiz!',
+    chatSub: 'Chekishni tashlayotganlar bir-birini qoʻllab-quvvatlaydi',
     join: 'Chatga qoʻshilish',
+    soon: 'Chat tez orada ochiladi.',
     rules: 'Chat qoidalari',
-    records: 'Reyting',
-    you: 'Siz',
-    daysCol: 'kun',
-    show: 'Meni reytingda koʻrsatish',
-    showNote: 'Faqat taxallusingiz koʻrinadi',
+    rulesList: [
+      'Qoʻllab-quvvatlaymiz, uyaltirmaymiz: chekib qoʻyish koʻpchilikda boʻlib turadi.',
+      'Reklama va savdo qilmaymiz, vayp, nos yoki «moʻjizaviy vositalar»ga havola tashlamaymiz.',
+      'Tibbiy maslahatni shifokor beradi, chatda tajribamiz bilan boʻlishamiz.',
+      'Bir-birimizning dinimiz, tilimiz va qarashlarimizni hurmat qilamiz.',
+      'Birovning shaxsiy maʼlumotlari va suratlarini uning roziligisiz joylamaymiz.',
+    ],
     invite: 'Doʻstni taklif qilish',
+    inviteNote: 'Birga tashlash osonroq',
+    inviteText: 'Chekmayman! bilan chekishni tashlayapman. Birga tashlaymizmi?',
   },
   learn: {
     title: 'Bilim',
     main: 'Eng muhimi',
     topics: 'Mavzular',
     minutes: (n: number) => `${n} daqiqa`,
-    trap: '«Bitta sigaret» tuzogʻi',
-    craving: 'Chekkingiz kelganda',
-    harm: 'Zarar va kasalliklar',
-    law: 'Qonun va jarimalar',
-    islam: 'Islom nima deydi',
-    history: 'Sigaret tarixi',
+    read: 'Oʻqilgan',
     sources: 'Manbalar',
-  },
-  article: {
-    h: '«Bittasidan hech narsa boʻlmaydi»',
-    lead: 'Bu fikr tashlaganlar uchun eng koʻp uchraydigan tuzoq.',
-    points: [
-      'Tadqiqotda bitta sigaret chekib qoʻyganlarning 95 foizi yana chekishga qaytgan.',
-      'Miya hali nikotinga sezgir: retseptorlar 1,5–3 oyda meʼyorga qaytadi.',
-      'Nikotinsiz sigaret ham qaytadan chekish xavfini oshiradi: odatning oʻzi chekishga undaydi.',
-      'Chekish istagi toʻlqinga oʻxshaydi: avjiga chiqadi, 3–5 daqiqada pasayadi.',
-      'Chekib qoʻygan boʻlsangiz ham, hali kech emas. Keyingisini chekmang.',
-    ],
-    sources: 'Manbalar: Garvey 1992, Cosgrove 2009, Juliano 2006, HSE',
     next: 'Keyingi maqola',
+    openHelp: 'Chekkim kelyapti',
   },
+  articles: ARTICLES_UZ,
 };
 
 export type Dict = typeof uz;

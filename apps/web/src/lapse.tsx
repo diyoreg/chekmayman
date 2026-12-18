@@ -6,7 +6,8 @@ import { QuitFields, quitAtOf, quitDraft } from './fields';
 import { useT } from './i18n';
 import { CheckRow } from './onboarding';
 import { Stat, useModel } from './screens';
-import { reportLapse, saveHabit, saveReasons, undoLapse, useApp, useNow } from './store';
+import { openArticle, reportLapse, saveHabit, saveReasons, undoLapse, useApp, useNow } from './store';
+import { readingMinutes } from './articles';
 import { BottomBar, Card, IconTile, PrimaryButton, Screen, SectionHead } from './ui';
 
 const NB = '\u00A0';
@@ -121,13 +122,13 @@ export const LapseDone = () => {
 
       {/* Статья про «одну сигарету» только после одной-двух: тому, кто снова курит, она звучит упрёком. */}
       {kind === 'slip' && (
-      <button onClick={() => go('article')} className="mx-4 mt-3 flex w-[calc(100%-32px)] items-center gap-4 rounded-[24px] bg-[var(--c-card)] p-5 text-left active:bg-[var(--c-card-2)]">
+      <button onClick={() => openArticle('trap')} className="mx-4 mt-3 flex w-[calc(100%-32px)] items-center gap-4 rounded-[24px] bg-[var(--c-card)] p-5 text-left active:bg-[var(--c-card-2)]">
         <IconTile>
           <CigaretteSlash size={22} weight="fill" aria-hidden />
         </IconTile>
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] text-[var(--c-label2)]">{`${L.read}, ${t.learn.minutes(4)}`}</span>
-          <span className="block text-[17px] font-bold">{t.learn.trap}</span>
+          <span className="block text-[15px] text-[var(--c-label2)]">{`${L.read}, ${t.learn.minutes(readingMinutes(t.articles.trap))}`}</span>
+          <span className="block text-[17px] font-bold">{t.articles.trap.title}</span>
         </span>
         <ArrowRight size={20} weight="bold" color="var(--c-accent)" aria-hidden />
       </button>

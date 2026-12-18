@@ -22,9 +22,11 @@ type ApiOptions = {
   admins?: number[];
   /** Имя бота для ссылок «поделиться»; известно после запуска бота. */
   botUsername?: () => string | null;
+  /** Username для связи без @: в политике конфиденциальности. */
+  support?: string | null;
 };
 
-export const createApi = ({ db, botToken, diag = false, chatUrl = null, admins = [], botUsername = () => null }: ApiOptions) => {
+export const createApi = ({ db, botToken, diag = false, chatUrl = null, admins = [], botUsername = () => null, support = null }: ApiOptions) => {
   const key = sessionKey(botToken);
   const api = new Hono<Env>();
   const maintenance = async (uid: number) => !admins.includes(uid) && (await getSetting(db, 'maintenance', false));
@@ -45,6 +47,7 @@ export const createApi = ({ db, botToken, diag = false, chatUrl = null, admins =
       ...(await loadMe(db, tg.id)),
       chatUrl,
       botUsername: botUsername(),
+      support,
       ...((await maintenance(tg.id)) ? { maintenance: true } : {}),
     };
     return c.json({ ...res, ...(diag ? { diag: true } : {}) });

@@ -150,7 +150,8 @@ describe('тексты интерфейса', () => {
   });
 
   it('в кириллице и русском нет латинских букв, кроме бренда и источников', () => {
-    const strip = (s: string) => s.replace(/Chekmayman!?|Telegram(?: ID)?|Garvey|Cosgrove|Juliano|HSE/g, '');
+    // Источники статей лежат отдельно (articles.ts) и в словари не входят.
+    const strip = (s: string) => s.replace(/Chekmayman!?|Chekmaymiz!?|Telegram(?: ID)?|@[A-Za-z0-9_]+/g, '');
     expect([...cyr, ...ru].map(strip).filter((s) => /[a-zA-Z]/.test(s))).toEqual([]);
   });
 

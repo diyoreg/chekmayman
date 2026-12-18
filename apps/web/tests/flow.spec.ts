@@ -39,6 +39,7 @@ const telegram = (page: Page, languageCode = 'ru') =>
         HapticFeedback: { impactOccurred() {}, notificationOccurred() {} },
         isVersionAtLeast: () => true,
         openTelegramLink: (url: string) => ((window as any).__tg.opened = url),
+        openLink: (url: string) => ((window as any).__tg.link = url),
         close: () => ((window as any).__tg.closed = true),
         // Облако Telegram: в памяти страницы, видно тесту через __cloud.
         CloudStorage: {
@@ -86,7 +87,7 @@ const fakeServer = async (page: Page, initial: { user: any; habit: any; streaks?
     const body = req.postData() ? JSON.parse(req.postData()!) : null;
     calls.push({ method: req.method(), path, body, auth: req.headers().authorization ?? null });
     const json = (status: number, data: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
-    if (path === '/auth') return json(200, { token: 'T', ...me, chatUrl, botUsername: 'chek_test_bot', ...(maintenance.on ? { maintenance: true } : {}) });
+    if (path === '/auth') return json(200, { token: 'T', ...me, chatUrl, botUsername: 'chek_test_bot', support: 'chek_help', ...(maintenance.on ? { maintenance: true } : {}) });
     if (req.headers().authorization !== 'Bearer T') return json(401, { error: 'unauthorized' });
     if (path === '/onboarding') {
       me = { user: { lang: body.lang, createdAt: '2026-12-17T00:00:00Z', tz: body.tz, notifyStages: true, checkinAt: null }, habit: body.habit, streaks: NO_STREAKS };
@@ -318,7 +319,8 @@ test('срыв «одна-две»: счётчик заново, дни и де�
   await expect(page.getByText('3 дня', { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/^60\s000\sсум$/)).toBeVisible();
   await page.getByRole('button', { name: /Ловушка «одной сигареты»/ }).click();
-  await expect(page.getByRole('heading', { name: '«От одной ничего не будет»' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ловушка «одной сигареты»', level: 1 })).toBeVisible();
+  await expect(page.getByText('«От одной ничего не будет»: в эту ловушку')).toBeVisible();
 
   // На главном: счётчик с нуля, а деньги за все дни под заголовком «Всего».
   await page.getByRole('button', { name: 'Сегодня' }).click();
@@ -397,6 +399,8 @@ test('свои причины: в облаке Telegram, на экране тя�
 
   await page.goto('./?static=1&screen=help');
   await expect(page.getByText('Ради дочки')).toBeVisible();
+  // Прочитанная статья тоже лежит в облаке и удаляется вместе со всем.
+  await page.evaluate(() => ((window as any).__cloud.read = 'trap,harm'));
 
   await page.goto('./?static=1&screen=profile');
   await page.getByRole('button', { name: 'Удалить все мои данные' }).click();
@@ -541,4 +545,110 @@ test('цвет приложения: выбор уходит в облако Tel
   });
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'pink');
+});
+
+// ---------- Этап 4: Bilim, Jamoa, политика ----------
+
+test('Bilim: статья открывается из списка, дочитанная отмечается в облаке, источники открываются в Telegram', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=learn');
+  const row = page.getByRole('button', { name: /Вред и болезни/ });
+  await expect(row).not.toContainText('Прочитано');
+  await row.click();
+  await expect(page.getByRole('heading', { name: 'Вред и болезни', level: 1 })).toBeVisible();
+  await expect(page.getByText('риск в 15–30 раз выше')).toBeVisible();
+  expect((await cloud(page)).read ?? '').toBe('');
+
+  // До конца статьи: отметка «прочитано» в облаке Telegram.
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect.poll(async () => (await cloud(page)).read).toBe('harm');
+  // Источники свёрнуты в строку с их числом.
+  await expect(page.getByRole('link', { name: 'CDC: Lung cancer risk factors' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Источники/ }).click();
+  await page.getByRole('link', { name: 'CDC: Lung cancer risk factors' }).click();
+  expect(await page.evaluate(() => (window as any).__tg.link)).toBe('https://www.cdc.gov/lung-cancer/risk-factors/index.html');
+
+  // «Следующая статья» открывает следующую с начала.
+  await page.getByRole('button', { name: /Следующая статья/ }).click();
+  await expect(page.getByRole('heading', { name: 'Закон и штрафы', level: 1 })).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.getByText('около 146 700 сум')).toBeVisible();
+  // Закон: источники на языке интерфейса, русская ссылка на lex.uz.
+  await page.getByRole('button', { name: /Источники/ }).click();
+  await page.getByRole('link', { name: 'lex.uz: КоАО, статьи 56-1 и 186-1' }).click();
+  expect(await page.evaluate(() => (window as any).__tg.link)).toBe('https://lex.uz/ru/docs/97661');
+
+  // Назад в Bilim: у прочитанной галочка, и так же после перезапуска (из облака).
+  await page.evaluate(() => (window as any).__pressBack());
+  await page.goto('./?static=1&screen=learn');
+  await expect(page.getByRole('button', { name: /Вред и болезни/ })).toContainText('Прочитано');
+});
+
+test('Bilim: главная статья с обложки ведёт к дыханию; в статье об исламе источников нет', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=learn');
+  await page.getByRole('button', { name: /Когда хочется курить/ }).click();
+  await expect(page.getByRole('heading', { name: 'Когда хочется курить', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Хочется курить', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Хочется курить' })).toBeVisible();
+
+  await page.goto('./?static=1&screen=learn');
+  await page.getByRole('button', { name: /Что говорит ислам/ }).click();
+  await expect(page.getByRole('heading', { name: 'Что говорит ислам', level: 1 })).toBeVisible();
+  await expect(page.getByText('Сура «Корова», аят 195')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Источники/ })).toHaveCount(0);
+  await expect(page.getByText('Вопросы веры')).toBeVisible();
+});
+
+test('Jamoa: вступить в чат по ссылке, правила на месте, пригласить друга ссылкой на бота; без ссылки чат «скоро»', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING, 'https://t.me/+chat');
+  await page.goto('./?static=1&screen=community');
+  await expect(page.getByText('Поддерживаем, а не стыдим: срывы бывают у многих.')).toBeVisible();
+  await page.getByRole('button', { name: 'Вступить в чат' }).click();
+  expect(await page.evaluate(() => (window as any).__tg.opened)).toBe('https://t.me/+chat');
+  await page.getByRole('button', { name: /Пригласить друга/ }).click();
+  const url = decodeURIComponent(await page.evaluate(() => (window as any).__tg.opened));
+  expect(url).toContain('https://t.me/share/url?url=https://t.me/chek_test_bot');
+  expect(url).toContain('Бросаю курить с Chekmayman!');
+});
+
+test('Jamoa без чата: вместо кнопки «скоро откроется»', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=community');
+  await expect(page.getByText('Чат скоро откроется.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Вступить в чат' })).toHaveCount(0);
+  // Правила чата, которого ещё нет, не показываем; пригласить друга можно.
+  await expect(page.getByText('Правила чата')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Пригласить друга/ })).toBeVisible();
+});
+
+test('политика: зачем храним, сколько и контакт для вопросов о данных', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=privacy');
+  await expect(page.getByText('Пока вы сами их не удалите.')).toBeVisible();
+  await expect(page.getByText('Обновлено 18 декабря 2026 года')).toBeVisible();
+  await expect(page.getByText('Если есть вопросы о ваших данных, напишите в Telegram:')).toBeVisible();
+  await page.getByRole('button', { name: '@chek_help' }).click();
+  expect(await page.evaluate(() => (window as any).__tg.opened)).toBe('https://t.me/chek_help');
+});
+
+test('статья про одну сигарету: из заметки можно отметить срыв, на паузе кнопки нет', async ({ page }) => {
+  await telegram(page, 'ru');
+  await fakeServer(page, RETURNING);
+  await page.goto('./?static=1&screen=learn');
+  await page.getByRole('button', { name: /Ловушка «одной сигареты»/ }).click();
+  await expect(page.getByText('Если закурили')).toBeVisible();
+  await page.getByRole('button', { name: 'Была сигарета' }).click();
+  await expect(page.getByRole('radio', { name: /Одна-две сигареты/ })).toBeVisible();
+});
+
+test('статья про одну сигарету на паузе: заметка есть, кнопки срыва нет', async ({ page }) => {
+  await page.goto('./?static=1&lang=ru&screen=article&article=trap&paused=1');
+  await expect(page.getByText('Если закурили')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Была сигарета' })).toHaveCount(0);
 });

@@ -4,9 +4,10 @@ import { CHECKIN_DEFAULT, LANGS, dayMonthText, fmt, timeText, type HabitUpdate }
 import { HabitFields, QuitFields, habitDraft, habitValid, quitAtOf, quitDraft } from './fields';
 import { LANG_NAMES, useLang, useT } from './i18n';
 import { CheckRow } from './onboarding';
-import { askWriteAccess, deleteAll, getApp, saveHabit, saveLang, saveNotify, saveTheme, useApp, useNow, type Notify } from './store';
+import { askWriteAccess, deleteAll, getApp, openTelegram, saveHabit, saveLang, saveNotify, saveTheme, useApp, useNow, type Notify } from './store';
 import { THEMES, useTheme } from './theme';
-import { BottomBar, Card, HeadLink, LargeTitle, PrimaryButton, Screen, SectionHead, ToggleRow } from './ui';
+import { typo } from './typo';
+import { BottomBar, Card, DetailTitle, HeadLink, LargeTitle, PrimaryButton, Screen, SectionHead, ToggleRow } from './ui';
 
 const go = (screen: string) => window.dispatchEvent(new CustomEvent('go', { detail: screen }));
 const tg = () => (window as any).Telegram?.WebApp;
@@ -21,7 +22,7 @@ const confirmAsync = (text: string) =>
 
 
 const LinkRow = ({ children, onClick, icon, first }: { children: React.ReactNode; onClick: () => void; icon?: React.ReactNode; first?: boolean }) => (
-  <button onClick={onClick} className="block w-full px-5 text-left active:bg-[var(--c-card-2)]">
+  <button data-row onClick={onClick} className="block w-full px-5 text-left active:bg-[var(--c-card-2)]">
     <span className={`flex min-h-14 items-center gap-3 py-3 ${first ? '' : 'border-t-2 border-[var(--c-bg)]'}`}>
       <span className="flex-1 text-[17px] font-semibold leading-[23px]">{children}</span>
       {icon ?? <CaretRight size={18} weight="bold" color="var(--c-label2)" aria-hidden />}
@@ -140,7 +141,7 @@ export const Profile = () => {
             <Row k={p.years} v={t.units.years(habit.years)} />
           </Card>
           {/* Свои причины для экрана тяги: сколько записано видно справа. */}
-          <Card className="mt-3 py-1">
+          <Card className="mt-3 overflow-hidden py-1">
             <LinkRow first onClick={() => go('reasons')} icon={reasons.length ? <span className="flex items-center gap-2 text-[17px] text-[var(--c-label2)]">{reasons.length}<CaretRight size={18} weight="bold" aria-hidden /></span> : undefined}>
               {p.reasons}
             </LinkRow>
@@ -149,7 +150,7 @@ export const Profile = () => {
       )}
 
       <SectionHead>{p.notify}</SectionHead>
-      <Card className="py-1">
+      <Card className="overflow-hidden py-1">
         <ToggleRow first title={p.notifyStages} note={p.notifyStagesNote} checked={notify.notifyStages} onChange={() => changeNotify({ notifyStages: !notify.notifyStages })} />
         <ToggleRow title={p.checkin} note={p.checkinNote} checked={!!notify.checkinAt} onChange={() => changeNotify({ checkinAt: notify.checkinAt ? null : CHECKIN_DEFAULT })} />
         {notify.checkinAt && <TimeRow label={p.checkinTime} value={notify.checkinAt} onSave={(v) => changeNotify({ checkinAt: v })} />}
@@ -171,7 +172,7 @@ export const Profile = () => {
       </Card>
 
       <SectionHead>{p.lang}</SectionHead>
-      <Card className="py-1">
+      <Card className="overflow-hidden py-1">
         <div role="radiogroup" aria-label={p.lang}>
           {LANGS.map((l, i) => (
             <CheckRow key={l} role="radio" first={i === 0} on={lang === l} onClick={() => pickLang(l)}>
@@ -182,7 +183,7 @@ export const Profile = () => {
       </Card>
 
       <SectionHead>{p.about}</SectionHead>
-      <Card className="py-1">
+      <Card className="overflow-hidden py-1">
         <LinkRow first onClick={() => go('privacy')}>{p.policy}</LinkRow>
       </Card>
       <p className="mx-5 mt-3 text-[15px] leading-5 text-[var(--c-label2)]">{p.disclaimer}</p>
@@ -229,7 +230,7 @@ export const ProfileEdit = () => {
 
   return (
     <Screen title={t.profile.editTitle} tabbar={false} bottom={92}>
-      <h1 className="mx-5 mt-2 text-[32px] font-extrabold leading-9 tracking-[-0.02em]">{t.profile.editTitle}</h1>
+      <DetailTitle>{t.profile.editTitle}</DetailTitle>
       {!paused && (
         <div className="mt-7">
           <div className="mx-5 mb-2 text-[17px] font-medium">{t.onboarding.quitTitle}</div>
@@ -256,18 +257,29 @@ export const ProfileEdit = () => {
 /** Политика конфиденциальности: черновик, юридическая вычитка до прода. */
 export const Privacy = () => {
   const t = useT();
+  const { support } = useApp();
+  // Длинный текст без карточки, как статья: подзаголовки и абзацы в колонке, дата обновления сверху.
   return (
     <Screen title={t.privacy.title} tabbar={false}>
-      <h1 className="mx-5 mt-2 text-[28px] font-extrabold leading-8 tracking-[-0.02em] [hyphens:auto]">{t.privacy.title}</h1>
-      <Card className="mt-6 px-5 py-1">
-        {t.privacy.sections.map((x, i) => (
-          <div key={x.h} className={`py-4 ${i ? 'border-t-2 border-[var(--c-bg)]' : ''}`}>
-            <h2 className="text-[15px] font-semibold text-[var(--c-label2)]">{x.h}</h2>
-            <p className="mt-1 text-[17px] leading-[24px]">{x.t}</p>
-          </div>
-        ))}
-      </Card>
-      <p className="mx-5 mt-5 text-[15px] leading-5 text-[var(--c-label2)]">{t.profile.disclaimer}</p>
+      <DetailTitle>{t.privacy.title}</DetailTitle>
+      <p className="mx-5 mt-2 text-[15px] text-[var(--c-label2)]">{t.privacy.updated}</p>
+      {t.privacy.sections.map((x) => (
+        <section key={x.h} className="mx-5 mt-7">
+          <h2 className="text-[17px] font-semibold leading-6">{x.h}</h2>
+          <p className="mt-1 text-pretty text-[17px] leading-[26px]">{typo(x.t)}</p>
+        </section>
+      ))}
+      {/* Контакт для вопросов о данных: username из SUPPORT_USERNAME на сервере, открывается в Telegram. */}
+      {support && (
+        <section className="mx-5 mt-7">
+          <h2 className="text-[17px] font-semibold leading-6">{t.privacy.contactH}</h2>
+          <p className="mt-1 text-pretty text-[17px] leading-[26px]">{typo(t.privacy.contact)}</p>
+          <button onClick={() => openTelegram(`https://t.me/${support}`)} className="-ml-1 flex h-11 items-center px-1 text-[17px] font-semibold text-[var(--c-accent)]">
+            {`@${support}`}
+          </button>
+        </section>
+      )}
+      <p className="mx-5 mt-8 text-pretty text-[15px] leading-5 text-[var(--c-label2)]">{typo(t.profile.disclaimer)}</p>
     </Screen>
   );
 };

@@ -21,7 +21,22 @@ describe('транслитерация в кириллицу', () => {
     ['Taʼm va hidni yaxshiroq sezasiz', 'Таъм ва ҳидни яхшироқ сезасиз'],
     ['Eng muhimi', 'Энг муҳими'],
     ['25-noyabr', '25-ноябрь'],
+    // Аббревиатуры с окончаниями, Нью-Йорк, заглавный диграф.
+    ['AQSh bozorining', 'АҚШ бозорининг'],
+    ['AQShda', 'АҚШда'],
+    ['JSSTning konvensiyasi', 'ЖССТнинг конвенцияси'],
+    ['OʻRQ-844', 'ЎРҚ-844'],
+    ['BHM', 'БҲМ'],
+    ['Nyu-Yorkdagi paradga', 'Нью-Йоркдаги парадга'],
+    ['Shu yerda', 'Шу ерда'],
+    ['Oʻzbekistonda', 'Ўзбекистонда'],
+    ['Chekmaymiz! chati', 'Chekmaymiz! чати'],
+    ['Savollar: @chek_help', 'Саволлар: @chek_help'],
     ['Miyadagi retseptorlar', 'Миядаги рецепторлар'],
+    ['2026-yil 1-sentabrdan, sentabr', '2026-йил 1-сентябрдан, сентябрь'],
+    ['askar ratsioniga, retseptorlari', 'аскар рационига, рецепторлари'],
+    ['konvensiyasiga, podyezdlari, profilda', 'конвенциясига, подъездлари, профилда'],
+    ['Doll va Hill, mashʼallari', 'Долл ва Ҳилл, машъаллари'],
     ['Chekmayman! ilovasi', 'Chekmayman! иловаси'],
   ])('%s → %s', (lat, cyr) => expect(toCyrillic(lat)).toBe(cyr));
 });

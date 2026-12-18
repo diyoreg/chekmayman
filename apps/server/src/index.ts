@@ -45,7 +45,7 @@ const botUsername = () => {
 };
 const alert = createAlerts(bot?.api ?? null, opsTargets, env.RAILWAY_ENVIRONMENT_NAME ?? 'local');
 
-const api = db && token ? createApi({ db, botToken: token, diag: env.DIAG === '1', chatUrl: env.COMMUNITY_URL || null, admins, botUsername }) : undefined;
+const api = db && token ? createApi({ db, botToken: token, diag: env.DIAG === '1', chatUrl: env.COMMUNITY_URL || null, admins, botUsername, support }) : undefined;
 const app = createApp({
   staticRoot,
   bot,

@@ -1,5 +1,5 @@
 // Описания 24 этапов восстановления: общие для Mini App и бота. Кириллица получается транслитерацией из uz.
-// Черновик: медицинские формулировки сверить на этапе 4.
+// Сроки и формулировки сверены с ВОЗ (health benefits of smoking cessation) и CDC 18.12.2026.
 export const STAGE_TEXT: { uz: Record<string, string>; ru: Record<string, string> } = {
   uz: {
     '1soat': 'Yurak urishi va qon bosimi pasaya boshlaydi',

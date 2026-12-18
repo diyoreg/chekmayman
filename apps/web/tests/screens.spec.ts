@@ -28,7 +28,7 @@ const orbClip = async (page: Page) => {
 // onb-N: шаг N первого запуска (?onboarding=1&step=N), варианты из VARIANTS, остальные через ?screen=.
 const SCREENS = [
   'home', 'onb-0', 'onb-1', 'onb-2', 'onb-3', 'calc', 'help', 'health', 'community', 'learn', 'article', 'profile', 'profile-edit', 'privacy',
-  'home-history', 'home-new-streak', 'home-paused', 'home-planned', 'health-history', 'health-planned', 'stages', 'stages-history', 'stages-paused', 'profile-checkin', 'maintenance', 'health-paused', 'calc-history', 'lapse', 'lapse-done', 'lapse-done-relapse', 'restart', 'reasons', 'profile-paused',
+  'home-history', 'home-new-streak', 'home-paused', 'home-planned', 'health-history', 'health-planned', 'stages', 'stages-history', 'stages-paused', 'profile-checkin', 'maintenance', 'article-craving', 'article-harm', 'article-law', 'article-islam', 'article-history', 'community-soon', 'health-paused', 'calc-history', 'lapse', 'lapse-done', 'lapse-done-relapse', 'restart', 'reasons', 'profile-paused',
 ];
 /** Состояния после срыва: history — были срывы, paused — снова курит, kind — какой срыв только что записан. */
 const VARIANTS: Record<string, string> = {
@@ -42,6 +42,12 @@ const VARIANTS: Record<string, string> = {
   'stages-paused': 'screen=stages&paused=1',
   'profile-checkin': 'screen=profile&checkin=1',
   maintenance: 'maintenance=1',
+  'article-craving': 'screen=article&article=craving',
+  'article-harm': 'screen=article&article=harm',
+  'article-law': 'screen=article&article=law',
+  'article-islam': 'screen=article&article=islam',
+  'article-history': 'screen=article&article=history',
+  'community-soon': 'screen=community&chat=0',
   'health-paused': 'screen=health&paused=1',
   'calc-history': 'screen=calc&history=1',
   'lapse-done': 'screen=lapse-done&history=1',
@@ -329,17 +335,7 @@ for (const theme of THEMES) {
         expect(await button.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(calm);
       });
 
-      test('community: своя строка приглушена и без места, пока показ в рейтинге выключен', async ({ page }) => {
-        await open(page, 'community', theme);
-        const you = page.locator('[data-you]');
-        await expect(you).toHaveAttribute('data-you', 'hidden');
-        await expect(you).toContainText('—');
-        await page.getByRole('switch').click();
-        await expect(you).toHaveAttribute('data-you', 'shown');
-        await expect(you).toContainText('37');
-      });
-
-      test('слабое устройство (?low=1): холст до 0,25 Мп и около 30 кадров в секунду, пауза при скрытой вкладке', async ({ page }) => {
+        test('слабое устройство (?low=1): холст до 0,25 Мп и около 30 кадров в секунду, пауза при скрытой вкладке', async ({ page }) => {
         await countDraws(page);
         await open(page, 'home', theme, '&low=1');
         await page.waitForTimeout(600);

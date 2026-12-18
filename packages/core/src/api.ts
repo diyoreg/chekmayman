@@ -51,6 +51,8 @@ export type AuthDTO = MeDTO & {
   botUsername: string | null;
   /** Технические работы: Mini App показывает заглушку. */
   maintenance?: boolean;
+  /** Username для связи без @ (SUPPORT_USERNAME): в политике конфиденциальности. */
+  support?: string | null;
 };
 
 /** Время вечерней проверки по умолчанию, когда её включают. */
